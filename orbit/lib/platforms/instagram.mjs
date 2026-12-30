@@ -1,6 +1,6 @@
 import { Problem } from '../problem.mjs';
 import { iso, metrics, poll } from '../http.mjs';
-import { authorizeUrl, candidates, check, exchange, graph, sendFile } from './meta.mjs';
+import { VERSION, authorizeUrl, candidates, check, exchange, graph, sendFile } from './meta.mjs';
 
 const id = (ctx) => ctx.account.remote.id;
 const name = (ctx) => (ctx.account.handle || '').replace(/^@/, '');
@@ -27,7 +27,7 @@ async function publish(ctx, { text, media, options }, commit) {
   let box;
   if (video) {
     const made = await container(ctx, { media_type: story ? 'STORIES' : 'REELS', upload_type: 'resumable', ...(!story && { caption: text || undefined, share_to_feed: options.feed !== false }) });
-    await sendFile(ctx, made.uri || `https://rupload.facebook.com/ig-api-upload/v27.0/${made.id}`, first.blob);
+    await sendFile(ctx, made.uri || `https://rupload.facebook.com/ig-api-upload/${VERSION}/${made.id}`, first.blob);
     box = made.id;
   } else if (story) {
     box = (await container(ctx, { media_type: 'STORIES', image_url: first.url })).id;

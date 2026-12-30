@@ -15,7 +15,7 @@ const CAUSES = {
   2207004: 'Η εικόνα είναι πολύ μεγάλη για το Instagram.',
   2207005: 'Το Instagram δεν δέχεται αυτόν τον τύπο εικόνας.',
   2207009: 'Η αναλογία της εικόνας είναι έξω από τα όρια του Instagram, 4:5 έως 1.91:1.',
-  2207010: 'Η λεζάντα ξεπερνά τα όρια του Instagram: 2.200 χαρακτήρες, 30 hashtags, 20 αναφορές.',
+  2207010: 'Η λεζάντα ξεπερνά τα όρια του Instagram: 2.200 χαρακτήρες, 30 hashtags, 20 mentions.',
   2207026: 'Το Instagram δεν δέχεται αυτή τη μορφή βίντεο. Χρειάζεται MP4 ή MOV με H.264 και AAC.',
   2207042: 'Ο λογαριασμός έφτασε το ημερήσιο όριο δημοσιεύσεων του Instagram.',
   2207050: 'Ο λογαριασμός είναι περιορισμένος. Άνοιξε το Instagram και δες τι ζητάει.',
@@ -56,7 +56,9 @@ export async function sendFile(ctx, url, blob) {
   if (data.success === false) throw new Problem(`${who} δεν δέχτηκε το αρχείο. ${data.debug_info?.message || ''}`.trim(), 424);
 }
 
-export const authorizeUrl = ({ app, redirect, state }) => `https://www.facebook.com/${VERSION}/dialog/oauth?${new URLSearchParams({ client_id: app.id, redirect_uri: redirect, state, response_type: 'code', scope: SCOPES.join(','), auth_type: 'rerequest' })}`;
+/** Meta's newer apps can keep the permissions in a configuration of their own, and then its number takes the place of the list. */
+export const authorizeUrl = ({ app, redirect, state }) => `https://www.facebook.com/${VERSION}/dialog/oauth?${new URLSearchParams({ client_id: app.id, redirect_uri: redirect, state, response_type: 'code',
+  ...(app.config ? { config_id: app.config, override_default_response_type: 'true' } : { scope: SCOPES.join(','), auth_type: 'rerequest' }) })}`;
 
 export async function exchange({ app, code, redirect }) {
   const token = (query) => request(WHO.meta, `${GRAPH}/oauth/access_token`, { query: { client_id: app.id, client_secret: app.secret, ...query }, explain: explain(WHO.meta) }).then((r) => r.data);

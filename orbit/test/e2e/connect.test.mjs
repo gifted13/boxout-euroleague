@@ -45,6 +45,7 @@ test('Facebook and Instagram come together with one window', async () => {
   assert.ok(await page.getByRole('button', { name: 'Σύνδεση με Facebook' }).isDisabled(), 'closed until there are keys');
   await see(`${o.origin}/api/connect/callback/meta`);
   await page.getByLabel('Το έκανα').first().check();
+  await page.getByLabel('Configuration ID (προαιρετικό)').waitFor(); // and `keys` leaves it empty
   await keys('meta');
   await allow('Σύνδεση με Facebook');
   assert.equal(await page.locator('main input[type=checkbox]:checked').count(), 2, 'the page and its Instagram account');

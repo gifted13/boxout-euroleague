@@ -11,7 +11,7 @@ const Steps = ({ items }) => html`<ol>${items.map((x) => html`<li>${x}</li>`)}</
 
 /** Which keys each app needs. The same Meta and Google keys serve several networks. */
 export const APPS = {
-  meta: { name: 'Meta', fields: [['id', 'App ID'], ['secret', 'App secret']] },
+  meta: { name: 'Meta', fields: [['id', 'App ID'], ['secret', 'App secret'], ['config', 'Configuration ID (προαιρετικό)', 'optional']] },
   x: { name: 'X', fields: [['id', 'Client ID'], ['secret', 'Client Secret']] },
   tiktok: { name: 'TikTok', fields: [['id', 'Client key'], ['secret', 'Client secret']] },
   linkedin: { name: 'LinkedIn', fields: [['id', 'Client ID'], ['secret', 'Primary Client Secret']] },
@@ -31,11 +31,13 @@ const metaSteps = [
   { id: 'perms', title: 'Άνοιξε τα δικαιώματα', body: () => html`<p>Σε κάθε use case πάτα <${B}>Customize<//> και πρόσθεσε με <${B}>Add<//> όσα λείπουν:</p>
     <${Copy} text="pages_show_list, pages_read_engagement, pages_read_user_content, pages_manage_posts, pages_manage_engagement, read_insights, business_management, instagram_basic, instagram_content_publish, instagram_manage_comments, instagram_manage_insights"/>
     <p class="muted">Για δικές σου σελίδες δεν χρειάζεται App Review. Αρκεί να έχεις ρόλο στην εφαρμογή, και τον έχεις αφού την έφτιαξες.</p>` },
-  { id: 'redirect', title: 'Δήλωσε τη διεύθυνση επιστροφής', body: (c) => html`<p>Στο <${B}>Facebook Login<//>, στα <${B}>Settings<//>, βάλε στο πεδίο <${B}>Valid OAuth Redirect URIs<//>:</p><${Copy} text=${c.redirect('meta')}/>` },
+  { id: 'redirect', title: 'Δήλωσε τη διεύθυνση επιστροφής', body: (c) => html`<p>Στο αριστερό μενού άνοιξε <${B}>Facebook Login for Business<//> και μετά <${B}>Settings<//>. Στο πεδίο <${B}>Valid OAuth Redirect URIs<//> βάλε:</p><${Copy} text=${c.redirect('meta')}/>
+    <p class="muted">Σε κάποιες εφαρμογές το μενού γράφει μόνο Facebook Login.</p>` },
   { id: 'live', title: 'Κάνε την εφαρμογή Live', body: (c) => html`<p>Στο <${B}>App settings<//>, <${B}>Basic<//> συμπλήρωσε το Privacy Policy URL και αποθήκευσε. Μετά πάτα <${B}>Publish<//>, ή γύρνα το <${B}>App Mode<//> σε Live.</p><${Copy} text=${`${c.origin}/privacy`}/>
     <${Note} kind="warn">Όσο η εφαρμογή είναι σε Development, οι αναρτήσεις ανεβαίνουν αλλά τις βλέπεις μόνο εσύ.<//>` },
-  { id: 'keys', title: 'Φέρε τα κλειδιά στο Orbit', keys: 'meta', body: () => html`<p>Είναι στο <${B}>App settings<//>, <${B}>Basic<//>. Για το App secret πάτα <${B}>Show<//>.</p>` },
+  { id: 'keys', title: 'Φέρε τα κλειδιά στο Orbit', keys: 'meta', body: () => html`<p>Είναι στο <${B}>App settings<//>, <${B}>Basic<//>. Για το App secret πάτα <${B}>Show<//>. Το Configuration ID άφησέ το κενό: χρειάζεται μόνο αν το παράθυρο του Facebook δεν ανοίγει.</p>` },
 ];
+const metaConfig = ['Το παράθυρο γράφει ότι η εφαρμογή χρειάζεται κάποιο δικαίωμα (supported permission)', html`Στο <${B}>Facebook Login for Business<//> άνοιξε <${B}>Configurations<//> και φτιάξε ένα με <${B}>User access token<//>, τις σελίδες και τους λογαριασμούς Instagram, και τα δικαιώματα της λίστας πιο πάνω. Μετά βάλε το <${B}>Configuration ID<//> μαζί με τα κλειδιά.`];
 
 const googleApp = (apis) => [
   { id: 'project', title: 'Φτιάξε project στο Google Cloud', body: () => html`<p>Άνοιξε το <${Ext} href="https://console.cloud.google.com/projectcreate">console.cloud.google.com<//>, δώσε όνομα και πάτα <${B}>Create<//>. Ένα project αρκεί για Analytics, Business Profile και Google Play.</p>` },
@@ -57,7 +59,7 @@ export const GUIDES = {
     works: [['yes', 'Αναρτήσεις, φωτογραφίες, βίντεο, Reels'], ['yes', 'Σχόλια και απαντήσεις'], ['yes', 'Συστάσεις της σελίδας'], ['yes', 'Στατιστικά σελίδας και αναρτήσεων'], ['no', 'Προσωπικά προφίλ: το Facebook δεν τα ανοίγει σε εφαρμογές']],
     approval: null,
     steps: [...metaSteps, { id: 'connect', title: 'Σύνδεσε τη σελίδα', connect: ['facebook', 'Σύνδεση με Facebook'], body: () => html`<p>Στο παράθυρο του Facebook διάλεξε τις σελίδες που θέλεις και άφησε ανοιχτά όλα τα δικαιώματα. Αν κλείσεις κάποιο, η αντίστοιχη οθόνη μένει κενή.</p>` }],
-    trouble: [['Γράφει URL Blocked', 'Η διεύθυνση επιστροφής στο Facebook Login δεν είναι ακριβώς ίδια. Αντίγραψέ την ξανά από το βήμα 3.'], ['Δεν εμφανίζεται η σελίδα', 'Πάτα πάλι Σύνδεση και μετά Edit settings στο παράθυρο του Facebook, και διάλεξε τη σελίδα.'], ['Οι άλλοι δεν βλέπουν την ανάρτηση', 'Η εφαρμογή είναι ακόμη σε Development. Κάνε το βήμα 4.']],
+    trouble: [['Γράφει URL Blocked', 'Η διεύθυνση επιστροφής στα Settings δεν είναι ακριβώς ίδια. Αντίγραψέ την ξανά από το βήμα 3.'], metaConfig, ['Δεν εμφανίζεται η σελίδα', 'Πάτα πάλι Σύνδεση και μετά Edit settings στο παράθυρο του Facebook, και διάλεξε τη σελίδα.'], ['Οι άλλοι δεν βλέπουν την ανάρτηση', 'Η εφαρμογή είναι ακόμη σε Development. Κάνε το βήμα 4.']],
   },
   instagram: {
     app: 'meta', lead: 'Το Instagram συνδέεται μέσα από την ίδια εφαρμογή Meta με το Facebook. Αν την έχεις ήδη στήσει, πήγαινε στο τελευταίο βήμα.',
@@ -68,7 +70,7 @@ export const GUIDES = {
       html`Στην εφαρμογή του Instagram άνοιξε <${B}>Settings<//>, <${B}>Account type and tools<//> και πάτα <${B}>Switch to professional account<//>.`,
       html`Στη σελίδα σου στο Facebook άνοιξε <${B}>Settings<//>, <${B}>Linked accounts<//> και σύνδεσε το Instagram.`]}/>` }, ...metaSteps,
       { id: 'connect', title: 'Σύνδεσε τον λογαριασμό', connect: ['instagram', 'Σύνδεση με Instagram'], body: () => html`<p>Ανοίγει παράθυρο του Facebook. Διάλεξε και τη σελίδα και τον λογαριασμό Instagram, και άφησε ανοιχτά όλα τα δικαιώματα.</p>` }],
-    trouble: [['Δεν εμφανίζεται ο λογαριασμός', 'Ή δεν είναι επαγγελματικός ή δεν είναι δεμένος με τη σελίδα. Κάνε ξανά το βήμα 1 και μετά Σύνδεση, Edit settings.'], ['Γράφει URL Blocked', 'Η διεύθυνση επιστροφής στο Facebook Login δεν είναι ακριβώς ίδια με του βήματος 4.']],
+    trouble: [['Δεν εμφανίζεται ο λογαριασμός', 'Ή δεν είναι επαγγελματικός ή δεν είναι δεμένος με τη σελίδα. Κάνε ξανά το βήμα 1 και μετά Σύνδεση, Edit settings.'], ['Γράφει URL Blocked', 'Η διεύθυνση επιστροφής στα Settings δεν είναι ακριβώς ίδια με του βήματος 4.'], metaConfig],
   },
   x: {
     app: 'x', lead: 'Το X χρεώνει τη χρήση του API με μονάδες που αγοράζεις από πριν.',

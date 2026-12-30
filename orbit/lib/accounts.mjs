@@ -30,6 +30,10 @@ export async function saveApp(app, body) {
     keys[f] = typeof body?.[f] === 'string' ? body[f].trim() : '';
     if (!keys[f] || keys[f].length > 4000 || (f !== 'p8' && /\s/.test(keys[f]))) throw new Problem('Κάποιο πεδίο λείπει ή έχει κενά. Αντίγραψέ το ξανά.', 422);
   }
+  if (app === 'meta' && body.config) {
+    keys.config = String(body.config).trim();
+    if (!/^\d{5,30}$/.test(keys.config)) throw new Problem('Το Configuration ID έχει μόνο αριθμούς. Αντίγραψέ το ξανά, ή άφησέ το κενό.', 422);
+  }
   PLATFORMS[app]?.access?.(keys); // the key file must at least be readable
   const shown = keys.issuer || keys.id;
   await update('apps', (d) => ({ ...d, [app]: { sealed: seal(keys, `apps/${app}`), hint: `••••${shown.slice(-4)}` } }));

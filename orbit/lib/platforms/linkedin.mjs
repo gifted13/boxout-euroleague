@@ -5,8 +5,15 @@ import { Problem } from '../problem.mjs';
 import { WHO, iso, metrics, poll, request } from '../http.mjs';
 
 const REST = 'https://api.linkedin.com/rest';
-const VERSIONS = ['202610', '202604', '202511'];
-let version = VERSIONS[0];
+/**
+ * LinkedIn brings out a version of its API every month and retires it after a
+ * year. When this one goes, Orbit moves on by itself to one of later months.
+ */
+const KNOWN = '202611';
+let version = KNOWN;
+const monthsAgo = (n) => { const d = new Date(Date.now()); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - n, 1)).toISOString().slice(0, 7).replace('-', ''); };
+export const versions = () => [...new Set([version, KNOWN, monthsAgo(2), monthsAgo(5), monthsAgo(8)])];
+
 const SCOPES = {
   linkedin: 'openid profile w_member_social',
   linkedinorg: 'rw_organization_admin r_organization_social w_organization_social r_organization_social_feed w_organization_social_feed',
@@ -17,26 +24,28 @@ const enc = encodeURIComponent;
 
 const explain = (unsafe) => (status, data) => {
   const said = data?.message || data?.error_description || '';
+  const codes = status < 500 ? JSON.stringify(data || {}) : '';
+  if (/ASSET_WAITING_UPLOAD|ASSET_PROCESSING\b|still (being )?process|not (yet )?ready/i.test(codes)) return new Problem('Το LinkedIn επεξεργάζεται ακόμη το αρχείο.', 424, { early: true, said });
+  if (/ASSET_PROCESSING_FAILED/.test(codes)) return new Problem('Το LinkedIn δεν μπόρεσε να επεξεργαστεί το αρχείο.', 424, { said });
   if (status === 426 || /version .* is not active/i.test(said)) return new Problem('Το LinkedIn απέσυρε την έκδοση του API που ζητήθηκε.', 424, { outdated: true, said });
   if (status === 401 || data?.error === 'invalid_grant') return new Problem('Η σύνδεση με το LinkedIn έληξε. Σύνδεσε ξανά τον λογαριασμό.', 424, { reconnect: true, dead: true, said });
-  if (status === 403) return new Problem(`Λείπει κάποιο δικαίωμα. Το LinkedIn απάντησε: ${said}`, 424, { reconnect: true, said });
+  if (status === 403) return new Problem(`Λείπει κάποιο δικαίωμα. Το LinkedIn απάντησε: ${said}`, 424, { reconnect: true, denied: true, said });
   if (status === 422 && /duplicate/i.test(said)) return new Problem('Το LinkedIn λέει ότι η ίδια ανάρτηση υπάρχει ήδη.', 424, { said });
   if (status === 429) return new Problem('Το LinkedIn έφτασε το ημερήσιο όριο κλήσεων της εφαρμογής σου. Δοκίμασε ξανά αύριο.', 429, { said });
   if (status >= 500) return new Problem('Το LinkedIn έχει πρόβλημα αυτή τη στιγμή. Δοκίμασε ξανά σε λίγο.', 502, { retry: true, unsure: unsafe, said });
   return null;
 };
 
-/** LinkedIn retires each version of its API after a year; older ones are tried in turn. */
 async function call(ctx, path, { method = 'GET', headers, ...rest } = {}) {
   const auth = { authorization: `Bearer ${await ctx.token()}`, 'x-restli-protocol-version': '2.0.0' };
-  for (const v of [version, ...VERSIONS.filter((x) => x !== version)]) {
+  for (const v of versions()) {
     try {
       const r = await request(WHO.linkedin, `${REST}${path}`, { method, ...rest, headers: { ...auth, 'linkedin-version': v, ...headers }, explain: explain(method !== 'GET') });
       version = v;
       return r;
     } catch (e) { if (!e.outdated) throw e; }
   }
-  throw new Problem('Το LinkedIn απέσυρε τις εκδόσεις του API που ξέρει το Orbit. Χρειάζεται αναβάθμιση το Orbit.', 424);
+  throw new Problem('Το LinkedIn δεν δέχτηκε καμία έκδοση του API που ξέρει το Orbit. Το Orbit χρειάζεται αναβάθμιση.', 424);
 }
 const read = async (ctx, path, rest) => (await call(ctx, path, rest)).data;
 
@@ -79,20 +88,27 @@ async function check(ctx) {
 /** LinkedIn reads these characters as formatting unless they are escaped. Hashtags stay as they are. */
 export const littleText = (s) => s.replace(/[|{}@[\]()<>\\*_~]/g, '\\$&').replace(/#(?![\p{L}\p{N}_])/gu, '\\#');
 
+const slow = () => new Problem('Το LinkedIn άργησε να επεξεργαστεί το αρχείο. Δοκίμασε ξανά.', 504);
+
+/**
+ * Waits until LinkedIn has finished with a file. The permission of a personal
+ * profile is only for writing, so there it may not say. Then the post itself is
+ * the question: LinkedIn turns it down for as long as the file is not ready.
+ */
 async function settled(ctx, path, video) {
   const r = await poll(video ? 5000 : 2000, video ? 8 * 60_000 : 60_000, async () => {
-    const s = await read(ctx, path);
+    const s = await read(ctx, path).catch((e) => { if (e.denied) return { status: 'AVAILABLE' }; throw e; });
     if (/FAILED/.test(s.status || '')) throw new Problem(`Το LinkedIn δεν μπόρεσε να επεξεργαστεί το αρχείο. ${s.processingFailureReason || ''}`.trim(), 424);
     return s.status === 'AVAILABLE' ? s : null;
   });
-  if (!r) throw new Problem('Το LinkedIn άργησε να επεξεργαστεί το αρχείο. Δοκίμασε ξανά.', 504);
+  if (!r) throw slow();
 }
 
 async function upload(ctx, m) {
   if (m.type === 'image') {
     const { value } = await read(ctx, '/images?action=initializeUpload', { method: 'POST', json: { initializeUploadRequest: { owner: urn(ctx) } } });
     await request(WHO.linkedin, value.uploadUrl, { method: 'PUT', headers: { authorization: `Bearer ${await ctx.token()}`, 'content-type': 'image/jpeg' }, body: m.blob, timeout: 90_000, explain: explain(true) });
-    await settled(ctx, `/images/${enc(value.image)}`, false);
+    if (org(ctx)) await settled(ctx, `/images/${enc(value.image)}`, false);
     return value.image;
   }
   const { value } = await read(ctx, '/videos?action=initializeUpload', { method: 'POST', json: { initializeUploadRequest: { owner: urn(ctx), fileSizeBytes: m.blob.size, uploadCaptions: false, uploadThumbnail: false } } });
@@ -113,8 +129,14 @@ async function publish(ctx, { text, media, options }, commit) {
   for (const m of media) ids.push(await upload(ctx, m));
   const alt = (m) => (m.alt ? { altText: m.alt } : {});
   const content = !ids.length ? undefined : ids.length > 1 ? { multiImage: { images: ids.map((id, k) => ({ id, ...alt(media[k]) })) } } : { media: { id: ids[0], ...(media[0].type === 'image' ? alt(media[0]) : { title: text.slice(0, 80) || undefined }) } };
-  const r = await commit(() => call(ctx, '/posts', { method: 'POST', timeout: 60_000, json: { author: urn(ctx), commentary: littleText(text), visibility: org(ctx) ? 'PUBLIC' : options.visibility || 'PUBLIC',
-    distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] }, ...(content && { content }), lifecycleState: 'PUBLISHED', isReshareDisabledByAuthor: false } }));
+  const json = { author: urn(ctx), commentary: littleText(text), visibility: org(ctx) ? 'PUBLIC' : options.visibility || 'PUBLIC',
+    distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] }, ...(content && { content }), lifecycleState: 'PUBLISHED', isReshareDisabledByAuthor: false };
+  const r = await commit(async () => {
+    // Turned down as too early, nothing is public yet, so it is safe to ask again.
+    const made = await poll(10_000, 4 * 60_000, () => call(ctx, '/posts', { method: 'POST', timeout: 60_000, json }).catch((e) => { if (e.early) return null; throw e; }));
+    if (!made) throw slow();
+    return made;
+  });
   const id = r.headers.get('x-restli-id') || r.headers.get('x-linkedin-id');
   return { remoteId: id, url: id ? link(id) : undefined };
 }

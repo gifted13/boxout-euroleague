@@ -74,6 +74,19 @@ test('the sign-in asks for the right permissions, with a state and a proof', asy
   assert.ok(to.searchParams.get('state').length >= 36);
 });
 
+test('a Meta app with a login configuration of its own sends its number', async () => {
+  const to = async () => new URL(new URL((await me.raw('GET', '/api/connect/facebook/start', { page: false })).headers.get('location'), o.origin).searchParams.get('to')).searchParams;
+  await me.call('PUT', '/apps/meta', KEYS.meta);
+  assert.match((await to()).get('scope'), /pages_show_list.*instagram_content_publish/);
+  assert.equal((await to()).get('config_id'), null);
+  assert.match((await me.call('PUT', '/apps/meta', { ...KEYS.meta, config: 'abc 1' }, 422)).error, /Configuration ID/);
+  await me.call('PUT', '/apps/meta', { ...KEYS.meta, config: ' 987654321012345 ' });
+  const q = await to();
+  assert.deepEqual([q.get('config_id'), q.get('scope'), q.get('response_type')], ['987654321012345', null, 'code']);
+  me.apps = { meta: true };
+  assert.equal((await me.connect('facebook')).candidates.length, 2);
+});
+
 test('an unverified place is shown but cannot be picked', async () => {
   const found = await me.connect('gbp');
   assert.deepEqual(found.candidates.map((c) => [c.name, Boolean(c.off)]), [['Πεταλιά, Παραλία', false], ['Πεταλιά, Αποθήκη', true]]);
@@ -224,6 +237,10 @@ test('disconnecting deletes the tokens', async () => {
 });
 
 test('settings are checked, and the public pages use them safely', async () => {
+  for (const p of ['/privacy', '/terms']) {
+    const [english, greek] = (await (await me.raw('GET', p, { page: false })).text()).split('<section lang="el">');
+    assert.ok(!/[α-ωά-ώ]/i.test(english) && /[α-ω]/.test(greek) && !/undefined|null/.test(english + greek), `${p} before there is a name`);
+  }
   await me.call('PUT', '/settings', { name: 'Πεταλιά <b>ΙΚΕ</b>', contact: 'hello@petalia.example' });
   await me.call('PUT', '/settings', { contact: 'not an email' }, 422);
   await me.call('PUT', '/settings', { verifyFile: { name: '../../x.html', text: 'a' } }, 422);

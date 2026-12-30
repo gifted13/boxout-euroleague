@@ -83,7 +83,7 @@ function Keys({ app }) {
   const { fields, name } = APPS[app];
   const [save, busy] = useAction(async () => { await put(`/apps/${app}`, v); setV({}); setEdit(false); toast('Τα κλειδιά αποθηκεύτηκαν κρυπτογραφημένα.'); await reload(); });
   if (saved?.ready && !edit) return html`<div class="note ok"><${Icon} i="check"/><span class="grow">Αποθηκευμένα κλειδιά ${name}${saved.hint ? html`, <span class="num">${saved.hint}</span>` : ''}</span><button type="button" class="btn slim" onClick=${() => setEdit(true)}>Αλλαγή</button></div>`;
-  const full = fields.every(([k]) => v[k]?.trim());
+  const full = fields.every(([k, , type]) => type === 'optional' || v[k]?.trim());
   return html`<form class="opts" onSubmit=${(e) => { e.preventDefault(); if (full) save(); }} autocomplete="off">
     ${fields.map(([k, label, type]) => html`<label class="field" key=${k}><span>${label}</span>${type === 'file'
       ? html`<input class="input" type="file" accept=".p8" disabled=${isDemo()} onChange=${async (e) => { const f = e.target.files[0]; if (f) setV({ ...v, [k]: await f.text() }); }}/>`

@@ -7,6 +7,7 @@ import { meta } from './mock/meta.mjs';
 import { x } from './mock/x.mjs';
 import { google } from './mock/google.mjs';
 import { linkedin } from './mock/linkedin.mjs';
+import { versions } from '../lib/platforms/linkedin.mjs';
 import { apple } from './mock/apple.mjs';
 
 const FB = 'facebook_104400110022', IG = 'instagram_17841400000000001', X = 'x_1500000001', TT = 'tiktok_-000petalia', LO = 'linkedin_5555', GB = 'gbp_4455667788', GA = 'ga4_321', AS = 'appstore_6400000001', GP = 'play_com.example.petalia';
@@ -229,10 +230,16 @@ test('what an account does not have is refused, not guessed', async () => {
 });
 
 test('an old version of LinkedIn’s API is replaced by one that works', async () => {
-  linkedin.db.version = '202604';
-  assert.equal((await live('feed', LO, '&fresh=1')).items.length, 1);
-  linkedin.db.version = '202610';
-  assert.equal((await live('feed', LO, '&fresh=1')).items.length, 1);
+  const [now, ...others] = versions();
+  assert.ok(others.length >= 2 && [now, ...others].every((v) => /^20\d\d(0[1-9]|1[0-2])$/.test(v)));
+  for (const v of [...others, now]) {
+    linkedin.db.version = v;
+    assert.equal((await live('feed', LO, '&fresh=1')).items.length, 1, v);
+  }
+  // Long after the one Orbit was made with is gone, it tries what LinkedIn has brought out since.
+  const real = Date.now;
+  Date.now = () => real() + 900 * 864e5;
+  try { assert.equal(versions().filter((v) => v > now).length, 3); } finally { Date.now = real; }
 });
 
 test('nobody outside gets data', async () => {

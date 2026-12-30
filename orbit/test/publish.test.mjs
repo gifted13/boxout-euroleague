@@ -80,6 +80,22 @@ test('a video goes whole to every network that takes one', async () => {
   assert.equal(Object.values(x.db.media)[0].got, size);
   assert.equal(Object.values(tiktok.db.jobs)[0].got, size);
   assert.ok(Object.values(linkedin.db.files).every((f) => f.got === size && f.final));
+  assert.equal(linkedin.db.posts.length, 3, 'once on the page and once on the profile');
+});
+
+test('LinkedIn does not tell a profile when its file is ready, so the post asks', async () => {
+  const [img, v] = [await me.upload(photo()), await me.upload(film(1048576), 'video/mp4')];
+  assert.equal((await send({ accounts: [LI], media: [{ id: img.id }] })).status, 'published');
+  assert.equal(o.world.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/rest/images')).length, 0);
+  assert.equal(sent('/rest/posts'), 1);
+  assert.equal((await send({ accounts: [LI], media: [{ id: v.id }] })).status, 'published');
+  assert.equal(sent('/rest/posts'), 4, 'turned down twice while the video was not ready');
+  assert.equal(linkedin.db.posts.length, 3);
+  linkedin.db.slow = Infinity;
+  const p = await send({ accounts: [LI], media: [{ id: v.id }] });
+  assert.equal(p.results[LI].status, 'failed');
+  assert.match(p.results[LI].error, /άργησε να επεξεργαστεί/);
+  assert.equal(linkedin.db.posts.length, 3);
 });
 
 test('reels, stories and TikTok drafts', async () => {

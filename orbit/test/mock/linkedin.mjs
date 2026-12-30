@@ -7,7 +7,7 @@ const no = (status, message, code = 'ERROR') => json({ status, message, code }, 
 export const linkedin = {
   hosts: ['www.linkedin.com', 'api.linkedin.com', 'www.linkedin-upload.example'],
   reset() {
-    db = { version: '202610', files: {}, access: {}, posts: [{ id: 'urn:li:share:8001', author: ORG, commentary: 'Νέες βάσεις ποδηλάτων σε έξι σχολεία\\. Μαζί με τον δήμο {hashtag|\\#|Θεσσαλονίκη}', publishedAt: ago(90).getTime(), lifecycleState: 'PUBLISHED', content: { media: { id: 'urn:li:image:A1' } } }],
+    db = { version: '202611', files: {}, access: {}, posts: [{ id: 'urn:li:share:8001', author: ORG, commentary: 'Νέες βάσεις ποδηλάτων σε έξι σχολεία\\. Μαζί με τον δήμο {hashtag|\\#|Θεσσαλονίκη}', publishedAt: ago(90).getTime(), lifecycleState: 'PUBLISHED', content: { media: { id: 'urn:li:image:A1' } } }],
       comments: [{ id: '6001', object: 'urn:li:activity:8001', commentUrn: 'urn:li:comment:(urn:li:activity:8001,6001)', actor: 'urn:li:person:zz', created: { time: ago(9).getTime() }, message: { text: 'Πότε θα έρθετε και στα δυτικά;' } }] };
     this.db = db;
   },
@@ -35,6 +35,8 @@ export const linkedin = {
     }
     if (p === '/videos' && q.action === 'finalizeUpload') { const r = body.finalizeUploadRequest, f = db.files[r.video]; if (f.got !== f.size || r.uploadedPartIds.join() !== Array.from({ length: f.parts }, (_, n) => `e-${n}`).join()) return no(400, 'Parts do not match'); f.final = true; return json({}); }
     const asset = decodeURIComponent(p).match(/^\/(images|videos)\/(.+)$/);
+    // The permission of a personal profile only writes: it may send a file, not ask how it is doing.
+    if (asset && !isOrg) return no(403, `Not enough permissions to access: ${p}`, 'ACCESS_DENIED');
     if (asset) { const f = db.files[asset[2]]; f.asked = (f.asked || 0) + 1; return json({ id: asset[2], status: f.asked > 1 ? 'AVAILABLE' : 'PROCESSING' }); }
     if (p === '/images' && q.ids) return json({ results: { 'urn:li:image:A1': { downloadUrl: art('basket') } } });
 
@@ -43,6 +45,9 @@ export const linkedin = {
       if (/(?<!\\)[(){}[\]<>@|*_~]/.test(body.commentary)) return no(400, 'Unescaped reserved character');
       const ids = [body.content?.media?.id, ...(body.content?.multiImage?.images || []).map((i) => i.id)].filter(Boolean);
       if (ids.some((i) => !db.files[i]?.got)) return no(400, 'Media not found');
+      // A page can see when a file is ready. A profile finds out by being turned down.
+      const early = ids.filter((i) => { const f = db.files[i]; f.posted = (f.posted || 0) + 1; return isOrg ? !(f.asked > 1) : i.includes(':video:') && f.posted <= (db.slow ?? 2); });
+      if (early.length) return json({ message: `Media asset ${early[0]} is waiting upload`, status: 400, code: 'MEDIA_ASSET_WAITING_UPLOAD' }, 400);
       const id = `urn:li:share:${next()}`;
       db.posts.unshift({ ...body, id, publishedAt: Date.now() });
       return new Response(null, { status: 201, headers: { 'x-restli-id': id } });
