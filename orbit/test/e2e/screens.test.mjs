@@ -220,4 +220,21 @@ test('an address that leads nowhere opens the first screen, and the old ones sti
   await page.close();
 });
 
+test('an answer that comes while a screen is being drawn is not missed', async () => {
+  const page = await o.open('wide');
+  const text = await page.evaluate(async () => {
+    const [{ setBackend, touch, useApi }, { html, render }] = await Promise.all([import('/js/api.js'), import('/vendor/preact-htm.js')]);
+    const box = document.createElement('div'), Probe = () => html`<p>${useApi('/probe').data || 'old'}</p>`;
+    let answer;
+    setBackend(() => new Promise((yes) => { answer = yes; }));
+    touch('/probe'); // asked by the screen before this one
+    render(html`<${Probe}/>`, box); // drawn, and not listening yet
+    answer('new');
+    await new Promise((yes) => { setTimeout(yes, 400); });
+    return box.textContent;
+  });
+  assert.equal(text, 'new');
+  await page.close();
+});
+
 test('the browser had nothing to complain about', () => assert.deepEqual(o.trouble, []));

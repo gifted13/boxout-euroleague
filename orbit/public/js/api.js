@@ -97,9 +97,11 @@ export const clearCache = () => { era += 1; cache.clear(); };
 export function useMany(paths, { asks = true } = {}) {
   const key = paths.join('\n');
   const [, draw] = useReducer((n) => n + 1, 0);
+  const drawn = paths.map((p) => cache.get(p));
   useEffect(() => {
     const me = { paths: key ? key.split('\n') : [], draw, asks };
     screens.add(me);
+    if (me.paths.some((p, k) => cache.get(p) !== drawn[k])) draw(); // an answer came before this screen could hear it
     if (asks) for (const p of me.paths) { const hit = cache.get(p); if (!hit || hit.error || Date.now() - hit.at > KEEP) load(p); }
     return () => screens.delete(me);
   }, [key, asks]);
