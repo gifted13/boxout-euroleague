@@ -102,8 +102,8 @@ test('a message changes hands, with a word about it', async () => {
   await maria.reload();
   await maria.getByRole('button', { name: 'Ειδοποιήσεις 1' }).click();
   await maria.locator('.notice', { hasText: 'Ξέρεις πόσα ποδήλατα' }).click();
-  await maria.getByRole('heading', { name: 'Ανατέθηκαν σε μένα' }).waitFor();
-  await maria.getByRole('link', { name: 'Ανατέθηκαν σε μένα 1' }).waitFor();
+  await maria.getByRole('heading', { name: 'Ανάθεση σε μένα' }).waitFor();
+  await maria.getByRole('link', { name: 'Ανάθεση σε μένα 1' }).waitFor();
   const hers = maria.getByRole('region', { name: 'Μήνυμα από Στέλιος Μάνος' });
   await she.see('Ξέρεις πόσα ποδήλατα πάνε τη Δευτέρα;', hers);
   assert.equal(await hers.getByRole('button', { name: 'Απόκρυψη' }).count(), 0, 'she organises, and does not touch what is public');
@@ -112,7 +112,7 @@ test('a message changes hands, with a word about it', async () => {
   await she.press('Ιδιοκτήτης');
   await she.see('Ανάθεση: Ιδιοκτήτης', hers); // still open, in case it was a mistake
   await she.see('Δεν έμεινε άλλο ανοιχτό.');
-  await maria.getByRole('link', { name: 'Ανατέθηκαν σε μένα', exact: true }).click();
+  await maria.getByRole('link', { name: 'Ανάθεση σε μένα', exact: true }).click();
   await maria.getByRole('heading', { name: 'Τίποτα για σένα' }).waitFor();
 
   await owner.reload();

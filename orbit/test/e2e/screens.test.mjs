@@ -168,6 +168,33 @@ test('the menu folds, and stays folded', async () => {
   await page.close();
 });
 
+test('no name in the menu is cut, even next to a scrollbar', async () => {
+  const page = await o.open('wide');
+  await page.locator('.side nav').evaluate((nav) => { nav.style.paddingRight = '25px'; });
+  for (const name of ['Inbox', 'Δημοσίευση', 'Αναφορές']) {
+    const fold = page.getByRole('button', { name: `Υπομενού: ${name}` });
+    if (await fold.getAttribute('aria-expanded') === 'false') await fold.click();
+  }
+  const names = page.locator('.side nav .sub a:not(:has(svg)) .clip');
+  assert.ok(await names.count() >= 14);
+  assert.deepEqual(await names.evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent)), []);
+  await page.close();
+});
+
+test('the month keeps every hour in sight when the window gets narrow', async () => {
+  const page = await o.open('wide', { route: 'calendar' });
+  await page.getByRole('button', { name: 'Μήνας', exact: true }).click();
+  await page.locator('.slip').first().waitFor();
+  for (const width of [1440, 1200, 1024, 820]) {
+    await page.setViewportSize({ width, height: 860 });
+    assert.deepEqual(await page.locator('.slip').evaluateAll((all) => all.filter((s) => {
+      const t = s.querySelector('.t'), a = t.getBoundingClientRect(), b = s.querySelector('.marks').getBoundingClientRect();
+      return t.scrollWidth > t.clientWidth + 1 || s.scrollWidth > s.clientWidth + 1 || (a.right > b.left && a.bottom > b.top && a.top < b.bottom);
+    }).map((s) => s.textContent)), [], `${width} pixels`);
+  }
+  await page.close();
+});
+
 test('the keyboard is enough', async () => {
   const page = await o.open('wide', { route: 'calendar' });
   await page.getByRole('button', { name: 'Λίστα', exact: true }).click();

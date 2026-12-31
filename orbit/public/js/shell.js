@@ -18,7 +18,7 @@ function places({ of, board, counts, open, waiting, team, mine }) {
     { id: 'home', to: 'home', name: 'Αρχική', icon: 'home' },
     { id: 'inbox', to: 'inbox', name: 'Inbox', icon: 'inbox', n: open, sub: [
       ['inbox', 'Όλα τα μηνύματα'], ['inbox/comments', 'Σχόλια'], ['inbox/mentions', 'Mentions'],
-      ...(team.length ? [['inbox/mine', 'Ανατέθηκαν σε μένα', mine.filter((x) => x.to !== 'reviews').length]] : []), ['inbox/saved', 'Αποθηκευμένα'], ['inbox/done', 'Ολοκληρωμένα'],
+      ...(team.length ? [['inbox/mine', 'Ανάθεση σε μένα', mine.filter((x) => x.to !== 'reviews').length]] : []), ['inbox/saved', 'Αποθηκευμένα'], ['inbox/done', 'Ολοκληρωμένα'],
       ...board.views.map((v) => [`inbox/view-${v.id}`, v.name])] },
     { id: 'publish', to: 'calendar', name: 'Δημοσίευση', icon: 'calendar', sub: [
       ['calendar', 'Ημερολόγιο'], ['queue', 'Ουρά', n.queued], ['drafts', 'Πρόχειρα', n.draft], ['approval', 'Προς έγκριση', n.pending], ['rejected', 'Απορρίφθηκαν', n.rejected], ['failed', 'Δεν βγήκαν', n.failed, 'bad']] },
@@ -36,7 +36,7 @@ function Section({ p, path, slim, open, onFold, onMove }) {
   return html`<li class=${`sec ${here ? 'here' : ''} ${open ?? here ? 'open' : ''}`}>
     <div class="secline"><a ...${link(path, p.to)} aria-current=${!p.sub && here ? 'page' : undefined} title=${slim ? p.name : undefined} onClick=${onMove}><${Icon} i=${p.icon} s=${21}/><span class="grow">${p.name}</span><${Count} n=${p.n}/></a>
       ${p.sub && html`<button type="button" class="ibtn slim fold" aria-expanded=${String(open ?? here)} aria-label=${`Υπομενού: ${p.name}`} onClick=${() => onFold(!(open ?? here))}><${Icon} i="down" s=${16}/></button>`}</div>
-    ${p.sub && html`<ul class="sub" aria-label=${p.name}>${p.sub.map(([to, name, n, kind, a]) => html`<li key=${to}><a ...${link(path, to)}>${a && html`<${NetMark} n=${a.network} s=${18}/>`}<span class="grow clip">${name}</span><${Count} n=${n} kind=${kind}/></a></li>`)}</ul>`}
+    ${p.sub && html`<ul class="sub" aria-label=${p.name}>${p.sub.map(([to, name, n, kind, a]) => html`<li key=${to}><a ...${link(path, to)}>${a && html`<${NetMark} n=${a.network} s=${18}/>`}<span class="grow clip" title=${name}>${name}</span><${Count} n=${n} kind=${kind}/></a></li>`)}</ul>`}
   </li>`;
 }
 

@@ -126,7 +126,7 @@ function AllPosts() {
         <select class="input slimsel" aria-label="Διάστημα" value=${f.days} onChange=${(e) => set({ days: Number(e.target.value) })}><option value="0">Όλες οι ημέρες</option>${[7, 30, 90].map((n) => html`<option key=${n} value=${n}>Τελευταίες ${n} ημέρες</option>`)}</select>
         <select class="input slimsel" aria-label="Σειρά" value=${by} onChange=${(e) => set({ by: e.target.value })}><option value="at">Πιο πρόσφατες πρώτα</option>${names.map((n) => html`<option key=${n} value=${n}>Κατά: ${n}</option>`)}</select>
         ${look === 'table' && html`<${Choose} label="Αριθμοί" options=${names.map((n) => ({ id: n, text: n }))} value=${f.columns} onChange=${(v) => set({ columns: v })}/>`}
-        <${Reset} on=${f.accounts.length || f.days || f.columns.length} onClick=${() => set({ accounts: [], days: 0, columns: [] })}/><span class="grow"></span><span class="small muted">${loading ? '' : count(posts.length, 'ανάρτηση', 'αναρτήσεις')}</span>`}>
+        <${Reset} on=${f.accounts.length || f.days || f.columns.length} onClick=${() => set({ accounts: [], days: 0, columns: [] })}/><span class="small muted tail">${loading ? '' : count(posts.length, 'ανάρτηση', 'αναρτήσεις')}</span>`}>
       <${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/><${Seg} label="Εμφάνιση" value=${look} onChange=${setLook} options=${[['table', 'Λίστα'], ['cards', 'Κάρτες']]}/>
       <${Btn} kind="slim hide-s" i="save" disabled=${!posts.length} onClick=${save}>CSV<//><${Print}/><//>
     <div class="body"><${Paper} about=${f.days ? `Τελευταίες ${f.days} ημέρες` : 'Όλες οι ημέρες'} at=${stamp}/><${Failures} rows=${rows} accounts=${accounts}/>

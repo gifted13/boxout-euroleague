@@ -44,8 +44,8 @@ export function Reviews() {
     <${AccountFilter} accounts=${sources} value=${f.accounts} onChange=${(v) => set({ accounts: v })}/>
     <${Choose} label="Βαθμός" options=${GRADES.filter((g) => !['yes', 'no'].includes(g.id) || sources.some((a) => a.network === 'facebook'))} value=${f.grades} onChange=${(grades) => set({ grades })}/>
     <select class="input slimsel" aria-label="Διάστημα" value=${f.days} onChange=${(e) => set({ days: Number(e.target.value) })}><option value="0">Όλες οι ημέρες</option>${[7, 30, 90].map((n) => html`<option key=${n} value=${n}>Τελευταίες ${n} ημέρες</option>`)}</select>
-    <${PeopleFilter} value=${f.people} onChange=${(v) => set({ people: v })}/><${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/><${Reset} on=${filtered} onClick=${clear}/><span class="grow"></span>
-    <${Switch} on=${hide} onChange=${setHide}>Κρύψε τις ολοκληρωμένες<//>`;
+    <${PeopleFilter} value=${f.people} onChange=${(v) => set({ people: v })}/><${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/><${Reset} on=${filtered} onClick=${clear}/>
+    <div class="row tail"><${Switch} on=${hide} onChange=${setHide}>Κρύψε τις ολοκληρωμένες<//></div>`;
 
   return html`<${Head} title="Κριτικές" bar=${bar}><${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/>
       <${Btn} kind="slim hide-s" i="save" disabled=${!list.length} onClick=${save}>CSV<//>

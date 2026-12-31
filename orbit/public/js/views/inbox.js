@@ -15,7 +15,7 @@ const VIEWS = {
   all: { name: 'Όλα τα μηνύματα', ok: () => true },
   comments: { name: 'Σχόλια', ok: (m) => m.kind === 'comment' },
   mentions: { name: 'Mentions', ok: (m) => m.kind === 'mention' },
-  mine: { name: 'Ανατέθηκαν σε μένα', ok: (m, me) => m.task?.to === me.id, none: 'Τίποτα για σένα', text: 'Εδώ έρχονται τα μηνύματα που σου αναθέτει κάποιος από την ομάδα.' },
+  mine: { name: 'Ανάθεση σε μένα', ok: (m, me) => m.task?.to === me.id, none: 'Τίποτα για σένα', text: 'Εδώ έρχονται τα μηνύματα που σου αναθέτει κάποιος από την ομάδα.' },
   saved: { name: 'Αποθηκευμένα', ok: (m) => m.saved, whole: true, none: 'Τίποτα αποθηκευμένο', text: 'Με τον σελιδοδείκτη ενός μηνύματος το κρατάς εδώ για μετά.' },
   done: { name: 'Ολοκληρωμένα', ok: (m) => m.done, whole: true, none: 'Τίποτα ακόμη εδώ', text: 'Ό,τι ολοκληρώνεις ή απαντάς μεταφέρεται εδώ.' },
 };
@@ -90,9 +90,8 @@ function Stream({ id, view, own }) {
     ${(id === 'all' || own || view.whole) && html`<${Choose} label="Είδος" options=${KINDS} value=${f.kinds} onChange=${(kinds) => set({ kinds })}/>`}
     ${id !== 'mine' && html`<${PeopleFilter} value=${f.people} onChange=${(v) => set({ people: v })}/>`}<${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/>${!own && html`<${Reset} on=${filtered} onClick=${() => setF(NONE)}/>`}
     ${may('needs') && (own ? moved && html`<${Btn} kind="slim main" onClick=${() => setEdit({ ...own, ...f, done: Boolean(f.all) })}>Αποθήκευση αλλαγών<//>` : html`<${Btn} kind="quiet slim" i="plus" onClick=${() => setEdit({ ...NONE, ...f, name: '', kinds: f.kinds.length ? f.kinds : id === 'comments' ? ['comment'] : id === 'mentions' ? ['mention'] : [], done: !hides })}>Νέα προβολή<//>`)}
-    <span class="grow"></span>
-    ${!view.whole && html`<${Switch} on=${hides} onChange=${(v) => (own ? set({ all: !v }) : setHide(v))}>Κρύψε τα ολοκληρωμένα<//>`}
-    <select class="input slimsel" aria-label="Σειρά" value=${old ? 'old' : 'new'} onChange=${(e) => setOld(e.target.value === 'old')}><option value="new">Νεότερα πρώτα</option><option value="old">Παλιότερα πρώτα</option></select>`;
+    <div class="row tail">${!view.whole && html`<${Switch} on=${hides} onChange=${(v) => (own ? set({ all: !v }) : setHide(v))}>Κρύψε τα ολοκληρωμένα<//>`}
+    <select class="input slimsel" aria-label="Σειρά" value=${old ? 'old' : 'new'} onChange=${(e) => setOld(e.target.value === 'old')}><option value="new">Νεότερα πρώτα</option><option value="old">Παλιότερα πρώτα</option></select></div>`;
   const thread = item && html`<${Thread} key=${keyOf(item)} m=${item} account=${byId(item.account)} focus=${wide && Boolean(wanted) && !byKeys.current} onMark=${(done) => finish(item, done)} onGone=${() => show(split ? beside(item) : null)} onSent=${() => { if (!wanted) setHere(item.id); }} onBack=${() => show(null)}/>`;
 
   return html`<${Head} title=${view.name} bar=${bar}><${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/>
