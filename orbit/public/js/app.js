@@ -1,86 +1,116 @@
-import { html, render, useCallback, useEffect, useMemo, useState } from '../vendor/preact-htm.js';
-import { App, Bubble, Icon, Logo, Menu, Toasts, Wait, Btn, Empty, toast } from './ui.js';
-import { get, post, whenSignedOut, clearCache, useMany, isDemo } from './api.js';
+// The app: who is signed in, which screen is open, and what every screen shares.
+
+import { html, render, useCallback, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
+import { App, Btn, Dialog, Empty, Toasts, Wait, covered, forget, toast, useSaved } from './ui.js';
+import { clearCache, del, get, isDemo, live, post, put, touch, useApi, useMany, whenSignedOut } from './api.js';
+import { Dock, Help, Notices, Side } from './shell.js';
+import { can } from './shared/board.js';
 import { ORDER } from './shared/networks.js';
-import { Today } from './views/today.js';
-import { Schedule } from './views/schedule.js';
-import { Composer } from './views/composer.js';
+import { Home } from './views/home.js';
 import { Inbox } from './views/inbox.js';
+import { Calendar } from './views/calendar.js';
+import { Queue } from './views/queue.js';
+import { Posts } from './views/posts.js';
+import { Composer } from './views/composer.js';
+import { PostWindow } from './views/post.js';
 import { Reviews } from './views/reviews.js';
 import { Reports } from './views/reports.js';
-import { Connections, Guide, Pick } from './views/connect.js';
-import { Preferences } from './views/preferences.js';
-import { Login } from './views/login.js';
+import { Settings } from './views/settings.js';
+import { Guide, Pick } from './views/connect.js';
+import { Join, Login } from './views/login.js';
 
-const TABS = [
-  ['today', 'Σήμερα', 'sun', Today],
-  ['schedule', 'Πρόγραμμα', 'calendar', Schedule],
-  ['inbox', 'Inbox', 'inbox', Inbox],
-  ['reviews', 'Κριτικές', 'star', Reviews],
-  ['reports', 'Αναφορές', 'chart', Reports],
-  ['connect', 'Συνδέσεις', 'link', Connections],
-];
-// Which accounts each screen can show, for the row under the tabs.
-const LENS = { today: null, schedule: 'publish', inbox: 'inbox', reports: 'insights' };
+const PAGES = { home: Home, inbox: Inbox, calendar: Calendar, queue: Queue, drafts: Posts, approval: Posts, rejected: Posts, failed: Posts, reviews: Reviews, reports: Reports, settings: Settings, guide: Guide, pick: Pick };
+const ALSO = { today: 'home', schedule: 'calendar', preferences: 'settings', connect: 'settings/accounts' };
 
-const readRoute = () => { try { return decodeURIComponent(location.hash.slice(1)) || 'today'; } catch { return 'today'; } };
+const readRoute = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
+/** `inbox/saved` is a page and what follows it. The platforms send people back to `pick-…` and `connect`. */
+function parse(route) {
+  const [, kind, id] = route.match(/^(connect|pick|join)-(.+)$/) || [];
+  if (kind) return { page: kind === 'connect' ? 'guide' : kind, rest: [id] };
+  const [page, ...rest] = (ALSO[route] || route).split('/');
+  return Object.hasOwn(PAGES, page) && !['guide', 'pick'].includes(page) ? { page, rest } : { page: 'home', rest: [] };
+}
+const JUMP = { KeyH: 'home', KeyI: 'inbox', KeyC: 'calendar', KeyQ: 'queue', KeyD: 'drafts', KeyR: 'reviews', KeyA: 'reports', KeyS: 'settings' };
+const waits = (rows) => rows.reduce((n, r) => n + (r.data?.items || []).filter((x) => !x.done).length, 0);
 
-/** Accounts of the open screen, narrowed by the row under the tabs. */
-export const seen = (accounts, can, lens) => accounts.filter((a) => (!can || a.can.includes(can)) && (!lens || a.id === lens));
-
-function Shell({ state, reload, leave }) {
+function Shell({ state, patch, reload, leave }) {
   const [route, setRoute] = useState(readRoute);
-  const [lens, setLens] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [shown, openPost] = useState(null);
+  const [panel, setPanel] = useState(null); // menu, notices or help
+  const [slim, setSlim] = useSaved('orbit:slim', false);
+  const [keys, setKeys] = useSaved('orbit:keys', true);
+  const main = useRef(null);
+  const { page, rest } = parse(route);
   const go = useCallback((r) => { if (readRoute() !== r) location.hash = r; else setRoute(r); }, []);
+
+  const accounts = useMemo(() => [...state.accounts].sort((a, b) => ORDER.indexOf(a.network) - ORDER.indexOf(b.network) || a.name.localeCompare(b.name, 'el')), [state.accounts]);
+  const of = (what) => accounts.filter((a) => a.can.includes(what));
+  const may = (role) => can(state.me, role);
+  const counts = useApi('/counts').data;
+  const open = waits(useMany(live.inbox(of('inbox'))).rows);
+  const waiting = waits(useMany(live.reviews(of('reviews')), { asks: false }).rows);
+  const sick = accounts.filter((a) => a.health !== 'ok').length;
+  const notices = sick + (counts?.failed || 0) + (may('full') ? counts?.pending || 0 : counts?.rejected || 0);
+
+  const app = {
+    state, reload, accounts, of, me: state.me, may, board: state.board, team: state.team, counts, open, waiting, notices,
+    route, page, rest, keys, path: page === 'inbox' ? ['inbox', ...rest.slice(0, 1).filter((v) => v !== 'all')].join('/') : [page, ...rest].join('/'), go,
+    byId: (id) => accounts.find((a) => a.id === id),
+    compose: (d) => setDraft({ ...d, n: Date.now() }), openPost,
+    keep: async (kind, id, body) => {
+      const item = await (id ? put(`/board/${kind}/${id}`, body) : post(`/board/${kind}`, body));
+      patch((s) => ({ board: { ...s.board, [kind]: id ? s.board[kind].map((x) => (x.id === id ? item : x)) : [...s.board[kind], item] } }));
+      return item;
+    },
+    drop: async (kind, id) => { await del(`/board/${kind}/${id}`); patch((s) => ({ board: { ...s.board, [kind]: s.board[kind].filter((x) => x.id !== id) } })); },
+    setQueues: (queues) => patch((s) => ({ board: { ...s.board, queues } })),
+    setTeam: (team) => patch(() => ({ team })),
+  };
+  const latest = useRef(app);
+  latest.current = app;
+
   useEffect(() => {
-    const f = () => { setRoute(readRoute()); window.scrollTo(0, 0); };
-    window.addEventListener('hashchange', f);
-    return () => window.removeEventListener('hashchange', f);
+    const moved = () => { setRoute(readRoute()); setPanel(null); touch('/counts'); };
+    window.addEventListener('hashchange', moved);
+    return () => window.removeEventListener('hashchange', moved);
   }, []);
+  const first = useRef(true);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (first.current) first.current = false; else main.current?.focus({ preventScroll: true });
+  }, [app.path]);
 
-  const accounts = useMemo(() => [...state.accounts].sort((a, b) => ORDER.indexOf(a.network) - ORDER.indexOf(b.network) || a.name.localeCompare(b.name, 'el')), [state]);
-  const tab = route.split('-')[0];
-  const can = LENS[tab];
-  const strip = tab in LENS && can ? seen(accounts, can) : [];
-  const active = strip.some((a) => a.id === lens) ? lens : null;
-
-  // How many conversations are still open, for the number next to Inbox.
-  const inbox = useMany(seen(accounts, 'inbox').map((a) => `/live/inbox?account=${encodeURIComponent(a.id)}`));
-  const open = inbox.rows.reduce((n, r) => n + (r.data?.items || []).filter((x) => !x.done).length, 0);
-
-  const app = { state, reload, accounts, route, go, lens: active, setLens, compose: (d) => setDraft(d || {}), byId: (id) => accounts.find((a) => a.id === id) };
-  const guide = route.match(/^connect-([a-z0-9]+)$/)?.[1];
-  const pick = route.match(/^pick-(.+)$/)?.[1];
-  const View = pick ? Pick : guide ? Guide : route === 'preferences' ? Preferences : (TABS.find((t) => t[0] === tab) || TABS[0])[3];
-  const current = TABS.some((t) => t[0] === tab) ? tab : null;
-  const link = ([id, label, icon], dock) => html`<a key=${id} href=${`#${id}`} aria-current=${current === id ? 'page' : undefined}>
-    ${dock && html`<${Icon} i=${icon} s=${22}/>`}${label}${id === 'inbox' && open > 0 && html`<span class="pip" aria-label=${`${open} ανοιχτά`}>${open}</span>`}</a>`;
+  useEffect(() => {
+    if (!keys) return undefined;
+    let g = 0;
+    const on = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select') || covered()) return;
+      const { of: find, may: allowed, compose, go: to } = latest.current;
+      const after = Date.now() - g < 1500;
+      g = e.code === 'KeyG' && !after ? Date.now() : 0;
+      if (after && JUMP[e.code]) { e.preventDefault(); e.stopImmediatePropagation(); to(JUMP[e.code]); } else if (e.key === '?') setPanel('help');
+      else if (e.code === 'KeyC' && allowed('needs') && find('publish').length) { e.preventDefault(); compose(); }
+    };
+    document.addEventListener('keydown', on, true); // before the screen's own keys
+    return () => document.removeEventListener('keydown', on, true);
+  }, [keys]);
 
   const signOut = async () => { if (isDemo()) { toast('Στο σχέδιο δεν υπάρχει είσοδος με κωδικό.'); return; } await post('/logout'); leave(); };
-
+  const side = (more) => html`<${Side} onPanel=${setPanel} onLeave=${signOut} ...${more}/>`;
   return html`<${App.Provider} value=${app}>
     ${isDemo() && html`<div class="demo">Σχέδιο με δείγμα δεδομένων. Τίποτα εδώ δεν προέρχεται από πραγματικό λογαριασμό.</div>`}
-    <div class="top">
-      <header class="bar">
-        <a class="brand" href="#today" aria-label="Orbit, αρχική"><${Logo}/>Orbit</a>
-        <nav class="tabs" aria-label="Κύρια πλοήγηση">${TABS.map((t) => link(t))}</nav>
-        ${accounts.some((a) => a.can.includes('publish')) && html`<${Btn} kind="main compose" i="plus" aria-label="Νέα ανάρτηση" onClick=${() => setDraft({})}>Νέα ανάρτηση<//>`}
-        <${Menu} label="Μενού" i="gear">
-          <a href="#connect"><${Icon} i="link" s=${18}/>Συνδέσεις</a>
-          <a href="#preferences"><${Icon} i="gear" s=${18}/>Ρυθμίσεις</a>
-          <button type="button" onClick=${signOut}><${Icon} i="exit" s=${18}/>Έξοδος</button>
-        <//>
-      </header>
-      ${strip.length > 1 && html`<div class="lens" role="group" aria-label="Φίλτρο λογαριασμού">
-        ${tab !== 'reports' && html`<button type="button" class="chip plain" aria-pressed=${String(!active)} onClick=${() => setLens(null)}>Όλοι</button>`}
-        ${strip.map((a, k) => html`<button type="button" key=${a.id} class=${`chip ${a.health === 'broken' ? 'off' : ''}`} aria-pressed=${String(active === a.id || (tab === 'reports' && !active && k === 0))} onClick=${() => setLens(active === a.id && tab !== 'reports' ? null : a.id)}>
-          <${Bubble} a=${a} s=${32}/><span class="clip">${a.handle || a.name}</span></button>`)}
-      </div>`}
+    <div class=${`app ${slim ? 'slim' : ''} ${isDemo() ? 'over' : ''}`}>
+      <button type="button" class="skip" onClick=${() => main.current.focus()}>Στο περιεχόμενο</button>
+      <aside class="column">${side({ slim, onSlim: setSlim })}</aside>
+      <main id="main" class=${`page-${page}`} tabindex="-1" ref=${main}><${PAGES[page]} key=${['guide', 'pick'].includes(page) ? route : page}/></main>
+      <${Dock} onMenu=${() => setPanel('menu')}/>
     </div>
-    <main id="main"><${View} key=${guide || pick ? route : tab} network=${guide} pending=${pick}/></main>
-    <nav class="dock" aria-label="Κύρια πλοήγηση">${TABS.slice(0, 5).map((t) => link(t, true))}</nav>
-    ${draft && html`<${Composer} key=${draft.id || 'new'} start=${draft} onClose=${() => setDraft(null)}/>`}
+    ${panel === 'menu' && html`<${Dialog} class="drawer menu-drawer" label="Μενού" onClose=${() => setPanel(null)}>${side()}<//>`}
+    ${panel === 'notices' && html`<${Notices} onClose=${() => setPanel(null)}/>`}
+    ${panel === 'help' && html`<${Help} keys=${keys} onKeys=${setKeys} onClose=${() => setPanel(null)}/>`}
+    ${shown && html`<${PostWindow} key=${shown.id} item=${shown} onClose=${() => openPost(null)}/>`}
+    ${draft && html`<${Composer} key=${draft.n} start=${draft} onClose=${() => setDraft(null)}/>`}
     <${Toasts}/>
   <//>`;
 }
@@ -89,18 +119,22 @@ function Root() {
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [out, setOut] = useState(false);
-  const leave = () => { clearCache(); setState(null); setOut(true); };
+  const [invite, setInvite] = useState(() => readRoute().match(/^join-(.+)$/)?.[1]);
+  const leave = () => { clearCache(); forget(); setState(null); setOut(true); };
   const load = useCallback(async () => {
-    try { const s = await get('/state');
+    try {
+      const s = await get('/state');
       // One address only: the platforms send people back to it, and the sign-in lives there.
       if (!isDemo() && s.origin && new URL(s.origin).host !== location.host) { location.replace(`${s.origin}/${location.hash}`); return; }
-      setState(s); setOut(false); setError(null); } catch (e) { if (e.status === 401) leave(); else setError(e); }
+      setState(s); setOut(false); setError(null);
+    } catch (e) { if (e.status === 401) leave(); else setError(e); }
   }, []);
-  useEffect(() => { whenSignedOut(leave); load(); }, []);
+  useEffect(() => { whenSignedOut(leave); if (!invite) load(); }, []);
+  if (invite) return html`<${Join} invite=${invite} onDone=${async () => { clearCache(); history.replaceState(null, '', '#home'); await load(); setInvite(null); }}/>`;
   if (out) return html`<${Login} onDone=${load}/>`;
   if (error && !state) return html`<${Empty} i="warn" title="Το Orbit δεν άνοιξε" action=${html`<${Btn} kind="main" onClick=${load}>Δοκίμασε ξανά<//>`}>${error.message}<//>`;
   if (!state) return html`<div style="padding:40px"><${Wait}/></div>`;
-  return html`<${Shell} state=${state} reload=${load} leave=${leave}/>`;
+  return html`<${Shell} state=${state} patch=${(f) => setState((s) => ({ ...s, ...f(s) }))} reload=${load} leave=${leave}/>`;
 }
 
 window.addEventListener('unhandledrejection', (e) => { if (e.reason?.message) toast(e.reason.message); });

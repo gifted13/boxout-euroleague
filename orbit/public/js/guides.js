@@ -6,7 +6,6 @@ import { Copy, Note } from './ui.js';
 
 const Ext = ({ href, children }) => html`<a href=${href} target="_blank" rel="noopener noreferrer">${children}</a>`;
 const B = ({ children }) => html`<b>${children}</b>`;
-const List = ({ items }) => html`<ul class="dots">${items.map((x) => html`<li>${x}</li>`)}</ul>`;
 const Steps = ({ items }) => html`<ol>${items.map((x) => html`<li>${x}</li>`)}</ol>`;
 
 /** Which keys each app needs. The same Meta and Google keys serve several networks. */

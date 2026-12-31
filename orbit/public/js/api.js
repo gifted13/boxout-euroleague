@@ -1,6 +1,6 @@
 // Talks to /api. The design preview swaps in sample data through setBackend().
 
-import { useEffect, useRef, useState, useCallback } from '../vendor/preact-htm.js';
+import { useEffect, useReducer } from '../vendor/preact-htm.js';
 
 let backend = null;
 export const setBackend = (fn) => { backend = fn; };
@@ -39,55 +39,79 @@ export const put = (path, body) => api('PUT', path, body ?? {});
 export const del = (path) => api('DELETE', path);
 
 /* A small shared cache, so moving between screens does not ask a platform
-   again for something it answered a moment ago. */
+   again for something it answered a moment ago. Whatever is on the screen hears
+   when an answer changes. */
 const cache = new Map();
-const listeners = new Set();
+const screens = new Set();
 const KEEP = 60_000;
+let era = 0; // what was asked before signing out is thrown away
+
+const tell = (path) => { for (const s of screens) if (s.paths.includes(path)) s.draw(); };
+const shown = (path) => [...screens].some((s) => s.asks && s.paths.includes(path));
 
 function load(path, fresh) {
   const hit = cache.get(path);
   if (hit?.promise) return hit.promise;
+  const mine = era;
+  const keep = (entry) => {
+    if (mine !== era) return;
+    const { edits = [], old } = cache.get(path) || {};
+    if (entry.data) for (const edit of edits) entry.data = edit(entry.data);
+    cache.set(path, old ? { ...entry, at: 0 } : entry);
+    if (old && shown(path)) load(path); else tell(path);
+  };
   const promise = get(fresh ? `${path}${path.includes('?') ? '&' : '?'}fresh=1` : path).then(
-    (data) => { cache.set(path, { data, at: Date.now() }); return data; },
-    (error) => { cache.set(path, { data: hit?.data, at: hit?.at || 0, error }); throw error; },
+    (data) => keep({ data, at: Date.now() }),
+    (error) => keep({ data: hit?.data, at: hit?.at || 0, error }),
   );
   cache.set(path, { ...hit, promise });
+  tell(path);
   return promise;
 }
 
-/** Forget answers that start with a prefix and let the open screens ask again. */
+/** What starts with a prefix has changed: the open screens ask again, and show the old answer until then. */
 export function invalidate(...prefixes) {
-  for (const key of cache.keys()) if (prefixes.some((p) => key.startsWith(p))) cache.delete(key);
-  for (const fn of listeners) fn(prefixes);
+  const hit = (path) => prefixes.some((p) => path.startsWith(p));
+  for (const [path, e] of cache) if (hit(path)) cache.set(path, { ...e, at: 0, old: Boolean(e.promise) });
+  for (const path of new Set([...screens].filter((s) => s.asks).flatMap((s) => s.paths.filter(hit)))) load(path);
 }
-export const clearCache = () => cache.clear();
+/** Asks again only if the answer has grown old. */
+export const touch = (path) => { if (Date.now() - (cache.get(path)?.at || 0) > KEEP) load(path); };
+/** After anything that changes a post. */
+export const postsChanged = () => invalidate('/posts', '/counts');
 
-/** Several GETs at once: one answer or one error per path, never all or nothing. */
-export function useMany(paths) {
+/** Changes kept answers in place, so that every open screen shows it at once. */
+export function amend(prefix, edit) {
+  for (const [path, e] of cache) {
+    if (!path.startsWith(prefix)) continue;
+    cache.set(path, { ...e, data: e.data && edit(e.data), ...(e.promise && { edits: [...(e.edits || []), edit] }) });
+    tell(path);
+  }
+}
+export const clearCache = () => { era += 1; cache.clear(); };
+
+/**
+ * Several GETs at once: one answer or one error per path, never all or nothing.
+ * With `asks: false` it only shows what is already here.
+ */
+export function useMany(paths, { asks = true } = {}) {
   const key = paths.join('\n');
-  const [, bump] = useState(0);
-  const live = useRef(true);
-  const run = useCallback((fresh) => {
-    const jobs = key ? key.split('\n').map((p) => {
-      const hit = cache.get(p);
-      if (!fresh && hit && !hit.promise && !hit.error && Date.now() - hit.at < KEEP) return null;
-      return load(p, fresh).catch(() => {}).then(() => live.current && bump((n) => n + 1));
-    }) : [];
-    bump((n) => n + 1);
-    return Promise.all(jobs);
-  }, [key]);
+  const [, draw] = useReducer((n) => n + 1, 0);
   useEffect(() => {
-    live.current = true;
-    run(false);
-    const again = (prefixes) => { if (key.split('\n').some((p) => prefixes.some((x) => p.startsWith(x)))) run(false); };
-    listeners.add(again);
-    return () => { live.current = false; listeners.delete(again); };
-  }, [run]);
-  const rows = paths.map((p) => { const c = cache.get(p) || {}; return { path: p, data: c.data, error: c.error, loading: Boolean(c.promise) || (!c.data && !c.error) }; });
-  return { rows, loading: rows.some((r) => r.loading), refresh: () => run(true) };
+    const me = { paths: key ? key.split('\n') : [], draw, asks };
+    screens.add(me);
+    if (asks) for (const p of me.paths) { const hit = cache.get(p); if (!hit || hit.error || Date.now() - hit.at > KEEP) load(p); }
+    return () => screens.delete(me);
+  }, [key, asks]);
+  const rows = paths.map((path) => { const c = cache.get(path) || {}; return { path, data: c.data, error: c.error, loading: Boolean(c.promise) || (asks && !c.data && !c.error) }; });
+  return { rows, loading: rows.some((r) => r.loading), refresh: () => Promise.all(paths.map((p) => load(p, true))) };
 }
 
 export function useApi(path) {
   const { rows, refresh } = useMany(path ? [path] : []);
   return { ...(rows[0] || { loading: false }), refresh };
 }
+
+const of = (kind) => (accounts) => accounts.map((a) => `/live/${kind}?account=${encodeURIComponent(a.id)}`);
+/** What each of these accounts answers: `useMany(live.inbox(accounts))`. */
+export const live = { feed: of('feed'), inbox: of('inbox'), reviews: of('reviews') };

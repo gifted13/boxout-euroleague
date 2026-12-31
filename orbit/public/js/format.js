@@ -13,6 +13,8 @@ const monthName = F({ month: 'long', year: 'numeric' });
 
 // In the nominative: "Δεκέμβριος 2026", not "Δεκεμβρίου 2026".
 export const month = (d) => { const s = monthName(d); return s[0].toUpperCase() + s.slice(1); };
+/** For searching: without accents, capitals or the last sigma. */
+export const plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ς', 'σ').trim();
 export const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export const num = (v) => (v === null || v === undefined || v === '' ? '–' : typeof v === 'number' || /^-?\d+(\.\d+)?$/.test(v) ? nf.format(Number(v)) : String(v));
@@ -52,15 +54,6 @@ export function ago(d, now = Date.now()) {
   if (sameDay(d, addDays(new Date(now), -1))) return 'χθες';
   const x = new Date(d);
   return x.getFullYear() === new Date(now).getFullYear() ? dayShort(x) : `${dayShort(x)} ${x.getFullYear()}`;
-}
-
-/** "1 ώρα και 20 λεπτά" until a moment. */
-export function until(d, now = Date.now()) {
-  const m = Math.max(0, Math.round((new Date(d).getTime() - now) / 6e4));
-  const h = Math.floor(m / 60), r = m % 60;
-  const hs = h ? `${h} ${h === 1 ? 'ώρα' : 'ώρες'}` : '';
-  const ms = r || !h ? `${r} ${r === 1 ? 'λεπτό' : 'λεπτά'}` : '';
-  return [hs, ms].filter(Boolean).join(' και ');
 }
 
 export const size = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${nf1.format(b / 1024 / 1024)} MB`);

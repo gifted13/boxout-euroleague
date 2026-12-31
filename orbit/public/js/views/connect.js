@@ -1,7 +1,9 @@
+// Connections: which accounts Orbit uses, and a guide for every platform.
+
 import { html, useEffect, useState } from '../../vendor/preact-htm.js';
-import { Bubble, Btn, Empty, Icon, Menu, NetMark, Note, Pill, Wait, ask, toast, useAction, useApp } from '../ui.js';
+import { Bubble, Btn, Empty, Head, Icon, Menu, NetMark, Note, Pill, Wait, ask, toast, useAction, useApp } from '../ui.js';
 import { api, del, invalidate, isDemo, post, put, useApi } from '../api.js';
-import { NETWORKS, ORDER, netName } from '../shared/networks.js';
+import { ORDER, netName } from '../shared/networks.js';
 import { APPS, GUIDES } from '../guides.js';
 
 const GIVES = {
@@ -22,17 +24,16 @@ function Account({ a }) {
   const [check] = useAction(async () => { const r = await post(`/accounts/${encodeURIComponent(a.id)}/check`); toast(r.health === 'ok' ? 'Η σύνδεση δουλεύει.' : r.healthNote); reload(); });
   const [remove] = useAction(async () => {
     if (!(await ask({ title: `Αποσύνδεση: ${a.name};`, text: 'Το Orbit σβήνει τα κλειδιά του λογαριασμού. Όσες αναρτήσεις τον περιμένουν δεν θα βγουν εκεί.', options: [[false, 'Άκυρο'], [true, 'Αποσύνδεση', 'danger']] }))) return;
-    await del(`/accounts/${encodeURIComponent(a.id)}`); invalidate('/live', '/posts'); toast('Αποσυνδέθηκε.'); reload();
+    await del(`/accounts/${encodeURIComponent(a.id)}`); toast('Αποσυνδέθηκε.'); await reload(); invalidate('/posts', '/counts');
   });
-  return html`<div class="acc"><${Bubble} a=${a} s=${38} badge=${false}/><div class="grow"><b class="clip" style="display:block">${a.name}</b><span class="small muted clip" style="display:block">${a.health === 'ok' ? a.handle || a.detail || '' : a.healthNote}</span></div>
+  return html`<div class="acc"><${Bubble} a=${a} s=${38} badge=${false}/><div class="grow"><b class="clip" style="display:block">${a.name}</b><span class=${`small muted ${a.health === 'ok' ? 'clip' : ''}`} style="display:block">${a.health === 'ok' ? a.handle || a.detail || '' : a.healthNote}</span></div>
     ${a.health !== 'ok' && html`<${Pill} kind=${kind} i=${icon}>${label}<//>`}
-    <${Menu} slim label=${`Ενέργειες για ${a.name}`}><button type="button" onClick=${check}><${Icon} i="refresh" s=${18}/>Έλεγχος σύνδεσης</button><button type="button" onClick=${() => begin(a.app || a.network)}><${Icon} i="link" s=${18}/>Σύνδεση ξανά</button><button type="button" onClick=${remove} style="color:var(--bad)"><${Icon} i="trash" s=${18}/>Αποσύνδεση</button><//></div>`;
+    <${Menu} slim label=${`Ενέργειες για ${a.name}`}><button type="button" onClick=${check}><${Icon} i="refresh" s=${18}/>Έλεγχος σύνδεσης</button><button type="button" onClick=${() => begin(a.app || a.network)}><${Icon} i="link" s=${18}/>Σύνδεση ξανά</button><button type="button" class="danger" onClick=${remove}><${Icon} i="trash" s=${18}/>Αποσύνδεση</button><//></div>`;
 }
 
 export function Connections() {
   const { accounts, state, go } = useApp();
-  return html`<div class="head"><h1>Συνδέσεις</h1></div>
-    <div class="conns">${ORDER.map((n) => { const list = accounts.filter((a) => a.network === n); const ready = state.apps[GUIDES[n].app]?.ready; return html`<section class="conn" key=${n}>
+  return html`<div class="conns">${ORDER.map((n) => { const list = accounts.filter((a) => a.network === n); const ready = state.apps[GUIDES[n].app]?.ready; return html`<section class="conn" key=${n}>
       <div class="top2"><${NetMark} n=${n} s=${44}/><div class="grow"><h2 style="font-size:18.5px">${netName(n)}</h2><p class="small muted">${GIVES[n]}</p></div></div>
       <div>${list.length ? list.map((a) => html`<${Account} key=${a.id} a=${a}/>`) : GUIDES[n].approval ? html`<${Pill} i="clock">Θέλει έγκριση της πλατφόρμας<//>` : null}</div>
       <div class="acts">${ready && html`<${Btn} kind=${list.length ? 'slim' : 'slim main'} i="plus" onClick=${() => begin(n)}>${list.length ? 'Κι άλλος λογαριασμός' : 'Σύνδεση'}<//>`}
@@ -41,22 +42,22 @@ export function Connections() {
 
 const WORK = { yes: ['check', 'var(--ok)', 'Δουλεύει'], ask: ['clock', 'var(--warn)', 'Μετά από έγκριση'], no: ['no', 'var(--ink-3)', 'Δεν γίνεται'] };
 
-export function Guide({ network: n }) {
-  const { state, accounts } = useApp();
+export function Guide() {
+  const { state, accounts, may, rest: [n] } = useApp();
   const guide = GUIDES[n];
   const key = `orbit:guide:${n}`;
   const [ticks, setTicks] = useState(() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } });
-  if (!guide) return html`<${Empty} title="Δεν υπάρχει αυτός ο οδηγός" action=${html`<a class="btn main" href="#connect">Συνδέσεις</a>`}/>`;
+  if (!may('owner')) return html`<${Head} title="Σύνδεση λογαριασμού"/><div class="body"><${Empty} i="key" title="Συνδέσεις κάνει μόνο ο ιδιοκτήτης">Οι λογαριασμοί και τα κλειδιά τους είναι στα χέρια του. Ζήτησέ του τη σύνδεση που χρειάζεσαι.<//></div>`;
+  if (!guide) return html`<${Head} title="Σύνδεση λογαριασμού"/><div class="body"><${Empty} title="Δεν υπάρχει αυτός ο οδηγός" action=${html`<a class="btn main" href="#settings/accounts">Συνδέσεις</a>`}/></div>`;
   const mine = accounts.filter((a) => a.network === n);
   const c = { origin: state.origin, redirect: (app) => `${state.origin}/api/connect/callback/${app}` };
   const tick = (id) => { const t = { ...ticks, [id]: !ticks[id] }; setTicks(t); try { localStorage.setItem(key, JSON.stringify(t)); } catch { /* private window */ } };
   const ready = (app) => Boolean(state.apps[app]?.ready);
   const done = (s) => (s.id === 'connect' ? mine.length > 0 : s.keys && !s.optional ? ready(s.keys) : Boolean(ticks[s.id]) || (!s.optional && !s.file && s.id !== 'review' && s.id !== 'live' && mine.length > 0));
 
-  return html`<div class="head"><a class="btn quiet" href="#connect"><${Icon} i="left" s=${18}/>Συνδέσεις</a></div>
-    <div class="guide">
-      <div><div class="row" style="gap:16px;margin-bottom:12px"><${NetMark} n=${n} s=${54}/><h1>${netName(n)}</h1></div>
-        <p style="font-size:17.5px;max-width:58ch;margin-bottom:30px">${guide.lead}</p>
+  return html`<${Head} title=${html`<span class="row" style="gap:13px"><${NetMark} n=${n} s=${40}/>${netName(n)}</span>`}><a class="btn slim" href="#settings/accounts"><${Icon} i="left" s=${17}/>Συνδέσεις</a><//>
+    <div class="body guide">
+      <div><p style="font-size:17.5px;max-width:58ch;margin-bottom:30px">${guide.lead}</p>
         <div class="steps">${guide.steps.map((s) => { const ok = done(s); const auto = s.keys || s.connect; return html`<section class=${`step ${ok ? 'done' : ''}`} key=${s.id}><h3>${s.title}</h3><div class="in">
           ${s.body(c)}
           ${s.keys && html`<${Keys} app=${s.keys}/>`}
@@ -102,8 +103,8 @@ function VerifyFile() {
 }
 
 /** After the platform sends you back: which of its accounts should Orbit keep. */
-export function Pick({ pending }) {
-  const { go, reload } = useApp();
+export function Pick() {
+  const { go, reload, rest: [pending] } = useApp();
   const { data, error } = useApi(`/pending/${pending}`);
   const [on, setOn] = useState(null);
   const [pkg, setPkg] = useState('');
@@ -111,20 +112,21 @@ export function Pick({ pending }) {
   const [save, busy] = useAction(async () => {
     const r = await post(`/pending/${pending}`, data.ask === 'package' ? { package: pkg.trim() } : { ids: on });
     toast(r.added === 1 ? 'Ο λογαριασμός συνδέθηκε.' : `Συνδέθηκαν ${r.added} λογαριασμοί.`);
-    await reload(); go('connect');
+    await reload(); go('settings/accounts');
   });
-  if (error) return html`<${Empty} i="warn" title="Η σύνδεση δεν ολοκληρώθηκε" action=${html`<a class="btn main" href="#connect">Συνδέσεις</a>`}>${error.message}<//>`;
-  if (!data) return html`<${Wait}>Ρωτάει ποιους λογαριασμούς έχεις…<//>`;
+  const page = (title, body) => html`<${Head} title=${title}/><div class="body">${body}</div>`;
+  if (error) return page('Σύνδεση λογαριασμού', html`<${Empty} i="warn" title="Η σύνδεση δεν ολοκληρώθηκε" action=${html`<a class="btn main" href="#settings/accounts">Συνδέσεις</a>`}>${error.message}<//>`);
+  if (!data) return page('Σύνδεση λογαριασμού', html`<${Wait}>Ρωτάει ποιους λογαριασμούς έχεις…<//>`);
   if (data.ask === 'package') {
-    return html`<form style="max-width:520px" class="stack" onSubmit=${(e) => { e.preventDefault(); save(); }}><div class="row" style="gap:16px"><${NetMark} n="play" s=${54}/><h1>Ποια εφαρμογή;</h1></div>
+    return page(html`<span class="row" style="gap:13px"><${NetMark} n="play" s=${40}/>Ποια εφαρμογή;</span>`, html`<form style="max-width:520px" class="stack" onSubmit=${(e) => { e.preventDefault(); save(); }}>
       <label class="field"><span>Όνομα πακέτου</span><input class="input" autofocus required pattern="[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+" placeholder="com.example.app" value=${pkg} onInput=${(e) => setPkg(e.target.value)}/></label>
-      <p class="small muted">Είναι στη διεύθυνση της εφαρμογής στο Google Play, μετά το id=.</p><div><button type="submit" class="btn main" disabled=${busy || !pkg}>${busy ? 'Έλεγχος…' : 'Σύνδεση'}</button></div></form>`;
+      <p class="small muted">Είναι στη διεύθυνση της εφαρμογής στο Google Play, μετά το id=.</p><div><button type="submit" class="btn main" disabled=${busy || !pkg}>${busy ? 'Έλεγχος…' : 'Σύνδεση'}</button></div></form>`);
   }
-  if (!data.candidates.length) return html`<${Empty} i="warn" title="Δεν βρέθηκε λογαριασμός" action=${html`<a class="btn main" href=${`#connect-${data.network}`}>Πίσω στον οδηγό</a>`}>${data.note || 'Η σύνδεση πέτυχε, αλλά η πλατφόρμα δεν έδωσε λογαριασμό που να μπορεί να χρησιμοποιηθεί.'}<//>`;
+  if (!data.candidates.length) return page('Σύνδεση λογαριασμού', html`<${Empty} i="warn" title="Δεν βρέθηκε λογαριασμός" action=${html`<a class="btn main" href=${`#connect-${data.network}`}>Πίσω στον οδηγό</a>`}>${data.note || 'Η σύνδεση πέτυχε, αλλά η πλατφόρμα δεν έδωσε λογαριασμό που να μπορεί να χρησιμοποιηθεί.'}<//>`);
   const toggle = (id) => setOn((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
-  return html`<div style="max-width:620px"><h1 style="margin-bottom:8px">Ποιους να κρατήσω;</h1><p class="muted" style="margin-bottom:18px">Διάλεξε όσους θέλεις να βλέπεις και να χρησιμοποιείς στο Orbit.</p>
-    <div class="lines stack" style="gap:0">${data.candidates.map((x) => html`<label class="acc" key=${x.id} style="cursor:pointer"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--focus)" checked=${on?.includes(x.id)} disabled=${x.off} onChange=${() => toggle(x.id)}/>
+  return page('Ποιους να κρατήσω;', html`<div style="max-width:620px"><p class="muted" style="margin-bottom:18px">Διάλεξε όσους θέλεις να βλέπεις και να χρησιμοποιείς στο Orbit.</p>
+    <div>${data.candidates.map((x) => html`<label class="acc" key=${x.id} style="cursor:pointer"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--focus)" checked=${on?.includes(x.id)} disabled=${x.off} onChange=${() => toggle(x.id)}/>
       <${Bubble} a=${x} s=${44}/><span class="grow"><b class="clip" style="display:block">${x.name}</b><span class="small muted">${[netName(x.network), x.off || x.handle || x.detail].filter(Boolean).join(', ')}</span></span></label>`)}</div>
     ${data.note && html`<div style="margin-top:14px"><${Note}>${data.note}<//></div>`}
-    <div class="row" style="margin-top:20px"><${Btn} kind="main" busy=${busy} disabled=${!on?.length} onClick=${save}>Κράτησε ${on?.length === 1 ? 'τον' : 'τους'} ${on?.length || ''}<//><a class="btn quiet" href="#connect">Άκυρο</a></div></div>`;
+    <div class="row" style="margin-top:20px"><${Btn} kind="main" busy=${busy} disabled=${!on?.length} onClick=${save}>Κράτησε ${on?.length === 1 ? 'τον' : 'τους'} ${on?.length || ''}<//><a class="btn quiet" href="#settings/accounts">Άκυρο</a></div></div>`);
 }
