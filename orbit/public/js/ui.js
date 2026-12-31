@@ -63,6 +63,9 @@ const P = {
   big: '<path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5l-6 6M4.5 19.5l6-6"/>',
   ok: '<circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 4.9-5.3"/>',
   print: '<path d="M7 8.5v-4h10v4M7 17H5.5a2 2 0 0 1-2-2v-4.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H17"/><path d="M7 13.5h10v6H7z"/>',
+  person: '<circle cx="12" cy="8.4" r="3.8"/><path d="M5 19.5a7 7 0 0 1 14 0"/>',
+  like: '<path d="M7.6 11 11.3 4.4a2.1 2.1 0 0 1 2.3 2.6L13 10h4.9a2 2 0 0 1 2 2.4l-1 5.4a2 2 0 0 1-2 1.7H7.6z"/><path d="M4.3 11h3.3v8.5H4.3z"/>',
+  hide: '<path d="M9.8 6.1a9 9 0 0 1 2.2-.3c6 0 9.2 6.2 9.2 6.2a15 15 0 0 1-2.7 3.4M6.3 7.7A15 15 0 0 0 2.8 12S6 18.2 12 18.2a9 9 0 0 0 4-.9"/><path d="m4.5 4.5 15 15"/>',
   drag: '<path d="M9 6v.1M15 6v.1M9 12v.1M15 12v.1M9 18v.1M15 18v.1" stroke-width="2.8"/>',
 };
 
@@ -79,9 +82,9 @@ const initials = (name = '') => name.replace(/^@/, '').split(/[\s._-]+/).filter(
 export function Bubble({ a, s = 32, badge = true }) {
   const [broken, setBroken] = useState(false);
   const n = a?.network;
-  return html`<span class="bub" style=${`--s:${s}px`} title=${a ? `${a.name}${n ? `, ${netName(n)}` : ''}` : ''}>
-    <i style=${a?.tint ? `background:${a.tint}` : ''}>${a?.avatar && !broken ? html`<img src=${a.avatar} alt="" loading="lazy" referrerpolicy="no-referrer" onError=${() => setBroken(true)}/>` : initials(a?.name)}</i>
-    ${badge && n && html`<b style=${`background:${NETWORKS[n].color}`}><${Glyph} n=${n}/></b>`}
+  return html`<span class="bub" style=${`--s:${s}px`}>
+    <i aria-hidden="true" title=${a ? `${a.name}${n ? `, ${netName(n)}` : ''}` : ''} style=${a?.tint ? `background:${a.tint}` : ''}>${a?.avatar && !broken ? html`<img src=${a.avatar} alt="" loading="lazy" referrerpolicy="no-referrer" onError=${() => setBroken(true)}/>` : initials(a?.name)}</i>
+    ${badge && n && html`<b style=${`background:${NETWORKS[n].color}`}><${Glyph} n=${n}/><span class="sr">${netName(n)}</span></b>`}
   </span>`;
 }
 

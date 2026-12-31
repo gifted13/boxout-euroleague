@@ -163,7 +163,34 @@ test('the keyboard alone: down, answer with a saved reply, done', async () => {
   await page.waitForURL(/#reviews$/);
 });
 
+test('a comment is liked, hidden and shown again, and deleted for good', async () => {
+  await go('inbox');
+  await read('Στέλιος Μάνος');
+  const said = meta.db.posts[0].comments[0], acts = page.getByRole('group', { name: 'Ενέργειες για το σχόλιο' });
+  await press('Μου αρέσει', acts);
+  await acts.getByRole('button', { name: 'Μου αρέσει', pressed: true }).waitFor();
+  assert.equal(said.user_likes, true);
+  await press('Απόκρυψη', acts);
+  await see('Το σχόλιο δεν φαίνεται πια στο Facebook.');
+  assert.equal(said.is_hidden, true);
+  await page.locator('.msg', { hasText: 'Στέλιος Μάνος' }).getByText('Κρυμμένο').waitFor();
+  await press('Εμφάνιση', acts);
+  await see('Το σχόλιο φαίνεται ξανά στο Facebook.');
+  assert.equal(said.is_hidden, false);
+  await read('elena.kom');
+  await press('Διαγραφή', acts);
+  await press('Άκυρο', page.getByRole('dialog'));
+  assert.equal(meta.db.ig[0].comments.length, 1);
+  await press('Διαγραφή', acts);
+  await press('Διαγραφή', page.getByRole('dialog'));
+  await see('Το σχόλιο διαγράφηκε.');
+  await rows(4, 'it left the list');
+  assert.equal(meta.db.ig[0].comments.length, 0);
+  assert.equal(await message('elena.kom').count(), 0, 'and the next one is open');
+});
+
 test('reviews: answer, change, delete', async () => {
+  await go('reviews');
   const card = page.locator('.rev', { hasText: 'Αναστασία Γ.' });
   await press('Απάντηση', card);
   await card.getByLabel('Απάντηση στην κριτική').fill('Ευχαριστούμε πολύ!');

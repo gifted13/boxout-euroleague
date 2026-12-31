@@ -5,8 +5,8 @@ import { Btn, Bubble, Choose, Empty, Failures, Fresh, Head, Icon, Menu, NetMark,
 import { amend, del, invalidate, isDemo, live, put, useMany } from '../api.js';
 import { netName } from '../shared/networks.js';
 import { addDays, ago, count, num, plain, when } from '../format.js';
-import { AccountFilter, EmojiPick, NoAccounts, Reset, TagFilter, Tags, download } from './parts.js';
-import { Bulk, MarkButtons, Tick, flip, keyOf } from './marks.js';
+import { AccountFilter, EmojiPick, NoAccounts, PeopleFilter, Reset, TagFilter, Tags, download, givenTo } from './parts.js';
+import { Bulk, MarkButtons, Task, Tick, flip, keyOf } from './marks.js';
 import { Ready } from './inbox.js';
 
 const REPLY_MAX = { play: 350, appstore: 5970, gbp: 4000, facebook: 8000 };
@@ -16,10 +16,10 @@ const REPLY_STATE = {
 };
 const GRADES = [...[5, 4, 3, 2, 1].map((n) => ({ id: String(n), text: count(n, 'αστέρι', 'αστέρια') })), { id: 'yes', text: 'Συστήνει' }, { id: 'no', text: 'Δεν συστήνει' }];
 const gradeOf = (r) => (r.stars ? String(r.stars) : r.recommends === true ? 'yes' : r.recommends === false ? 'no' : '');
-const NONE = { accounts: [], grades: [], tags: [], days: 0 };
+const NONE = { accounts: [], grades: [], tags: [], people: [], days: 0 };
 
 export function Reviews() {
-  const { of, accounts, byId, may } = useApp();
+  const { of, accounts, byId, may, people } = useApp();
   const sources = of('reviews');
   const [f, setF] = useKept('reviews', NONE);
   const [find, setFind] = useKept('reviews:find', '');
@@ -33,10 +33,10 @@ export function Reviews() {
   const since = f.days ? addDays(new Date(), -f.days) : null;
   const all = rows.flatMap((r) => r.data?.items || []).sort((a, b) => new Date(b.at) - new Date(a.at));
   const list = all.filter((r) => !(hide && r.done) && (!f.accounts.length || f.accounts.includes(r.account)) && (!f.grades.length || f.grades.includes(gradeOf(r))) && (!f.tags.length || r.tags.some((t) => f.tags.includes(t)))
-    && (!since || new Date(r.at) >= since) && (!find || plain(`${r.title} ${r.text} ${r.author} ${r.reply?.text || ''}`).includes(plain(find))));
+    && givenTo(r, f.people, people) && (!since || new Date(r.at) >= since) && (!find || plain(`${r.title} ${r.text} ${r.author} ${r.reply?.text || ''}`).includes(plain(find))));
   const stamp = rows.map((r) => r.data?.fetchedAt).filter(Boolean).sort()[0];
   const set = (patch) => setF({ ...f, ...patch });
-  const filtered = f.accounts.length || f.grades.length || f.tags.length || f.days || find;
+  const filtered = f.accounts.length || f.grades.length || f.tags.length || f.people.length || f.days || find;
   const clear = () => { setF(NONE); setFind(''); };
   const save = () => download('reviews', [['Ημερομηνία', 'Πλατφόρμα', 'Λογαριασμός', 'Από', 'Αστέρια', 'Συστήνει', 'Τίτλος', 'Κείμενο', 'Έκδοση', 'Απάντηση'],
     ...list.map((r) => [when(r.at), netName(r.network), byId(r.account)?.name, r.author, r.stars, r.recommends === undefined ? '' : r.recommends ? 'Ναι' : 'Όχι', r.title, r.text, r.version, r.reply?.text])], isDemo());
@@ -44,7 +44,7 @@ export function Reviews() {
     <${AccountFilter} accounts=${sources} value=${f.accounts} onChange=${(v) => set({ accounts: v })}/>
     <${Choose} label="Βαθμός" options=${GRADES.filter((g) => !['yes', 'no'].includes(g.id) || sources.some((a) => a.network === 'facebook'))} value=${f.grades} onChange=${(grades) => set({ grades })}/>
     <select class="input slimsel" aria-label="Διάστημα" value=${f.days} onChange=${(e) => set({ days: Number(e.target.value) })}><option value="0">Όλες οι ημέρες</option>${[7, 30, 90].map((n) => html`<option key=${n} value=${n}>Τελευταίες ${n} ημέρες</option>`)}</select>
-    <${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/><${Reset} on=${filtered} onClick=${clear}/><span class="grow"></span>
+    <${PeopleFilter} value=${f.people} onChange=${(v) => set({ people: v })}/><${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/><${Reset} on=${filtered} onClick=${clear}/><span class="grow"></span>
     <${Switch} on=${hide} onChange=${setHide}>Κρύψε τις ολοκληρωμένες<//>`;
 
   return html`<${Head} title="Κριτικές" bar=${bar}><${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/>
@@ -80,7 +80,7 @@ function Review({ r, account, picked, onPick }) {
         <time class="small muted" datetime=${r.at} title=${when(r.at)}>${ago(r.at)}</time><span class="row" style="gap:0"><${MarkButtons} kind="reviews" x=${r} saves=${false}/></span></div>
       ${r.title && html`<h3>${r.title}</h3>`}
       ${r.text ? html`<p class="pre">${r.text}</p>` : html`<p class="muted">Μόνο βαθμολογία, χωρίς κείμενο.</p>`}
-      ${facts && html`<p class="small muted">${facts}</p>`}${r.tags.length > 0 && html`<${Tags} ids=${r.tags}/>`}
+      ${facts && html`<p class="small muted">${facts}</p>`}${r.tags.length > 0 && html`<${Tags} ids=${r.tags}/>`}<${Task} x=${r}/>
       ${r.reply && text === null && html`<div class="reply"><p class="pre">${r.reply.text}</p><p class="small muted">Η απάντησή σου${r.reply.at ? `, ${ago(r.reply.at)}` : ''}</p>${st && html`<div style="margin-top:6px"><${Pill} kind=${st.kind} i=${st.icon}>${st[r.network] || 'Σε αναμονή'}<//></div>`}</div>`}
       ${may('full') && (text === null ? html`<div class="row"><${Btn} kind="slim" i=${r.reply ? 'edit' : 'reply'} onClick=${() => setText(r.reply?.text || '')}>${r.reply ? 'Άλλαξε την απάντηση' : 'Απάντηση'}<//>${r.reply && r.network !== 'play' && html`<${Btn} kind="slim quiet danger" busy=${removing} onClick=${remove}>Διαγραφή<//>`}</div>`
         : html`<form class="stack" style="gap:10px" onSubmit=${(e) => { e.preventDefault(); if (text.trim()) send(); }}><textarea class="input" rows="4" autofocus maxlength=${max} aria-label="Απάντηση στην κριτική" value=${text} onInput=${(e) => setText(e.target.value)}></textarea>

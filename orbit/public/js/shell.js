@@ -11,13 +11,14 @@ import { ago, count } from './format.js';
 export const meName = (me) => me.name || (me.role === 'owner' ? 'Ιδιοκτήτης' : '');
 
 /** Everything the menu leads to. `n` is the number next to a name. */
-function places({ of, board, counts, open, waiting }) {
+function places({ of, board, counts, open, waiting, team, mine }) {
   const n = counts || {};
   const reports = of('insights');
   return [
     { id: 'home', to: 'home', name: 'Αρχική', icon: 'home' },
     { id: 'inbox', to: 'inbox', name: 'Inbox', icon: 'inbox', n: open, sub: [
-      ['inbox', 'Όλα τα μηνύματα'], ['inbox/comments', 'Σχόλια'], ['inbox/mentions', 'Mentions'], ['inbox/saved', 'Αποθηκευμένα'], ['inbox/done', 'Ολοκληρωμένα'],
+      ['inbox', 'Όλα τα μηνύματα'], ['inbox/comments', 'Σχόλια'], ['inbox/mentions', 'Mentions'],
+      ...(team.length ? [['inbox/mine', 'Ανατέθηκαν σε μένα', mine.filter((x) => x.to !== 'reviews').length]] : []), ['inbox/saved', 'Αποθηκευμένα'], ['inbox/done', 'Ολοκληρωμένα'],
       ...board.views.map((v) => [`inbox/view-${v.id}`, v.name])] },
     { id: 'publish', to: 'calendar', name: 'Δημοσίευση', icon: 'calendar', sub: [
       ['calendar', 'Ημερολόγιο'], ['queue', 'Ουρά', n.queued], ['drafts', 'Πρόχειρα', n.draft], ['approval', 'Προς έγκριση', n.pending], ['rejected', 'Απορρίφθηκαν', n.rejected], ['failed', 'Δεν βγήκαν', n.failed, 'bad']] },
@@ -70,7 +71,7 @@ export function Dock({ onMenu }) {
 const Notice = ({ i, kind, title, sub, at, onClick, end }) => html`<li><button type="button" class="notice" onClick=${onClick}><span class=${`dotic ${kind}`}><${Icon} i=${i} s=${18}/></span><span class="grow"><b>${title}</b><span class="clamp2 small muted">${sub}</span>${end}</span>${at && html`<time class="small muted" datetime=${at}>${ago(at)}</time>`}</button></li>`;
 /** What needs a person: posts that did not go out, approvals, connections that ended. */
 export function Notices({ onClose }) {
-  const { accounts, byId, openPost, me, may, go } = useApp();
+  const { accounts, byId, openPost, me, may, go, news, nameOf } = useApp();
   const { rows, loading } = useMany(['failed', 'pending', 'rejected'].map((s) => `/posts?status=${s}`));
   const [failed, pending, rejected] = rows.map((r) => r.data?.items || []);
   const text = (p) => p.text || textFor(p, byId(p.accounts[0])?.network) || 'Χωρίς κείμενο';
@@ -78,11 +79,12 @@ export function Notices({ onClose }) {
   const marks = (p) => html`<span style="display:block;margin-top:6px"><${Marks} accounts=${p.accounts.map(byId).filter(Boolean)} s=${20}/></span>`;
   const sick = accounts.filter((a) => a.health !== 'ok');
   const mine = rejected.filter((p) => p.by?.id === me.id);
-  const none = !failed.length && !sick.length && !mine.length && !(may('full') && pending.length);
+  const none = !news.length && !failed.length && !sick.length && !mine.length && !(may('full') && pending.length);
   return html`<${Dialog} class="drawer" label="Ειδοποιήσεις" onClose=${onClose}><div>
     <header class="dhead"><h2 class="grow">Ειδοποιήσεις</h2><button type="button" class="ibtn" aria-label="Κλείσιμο" onClick=${onClose}><${Icon} i="x"/></button></header>
-    ${none ? (loading ? html`<div class="pad"><${Wait}/></div>` : html`<div class="pad"><p class="muted">Όλα εντάξει. Εδώ θα δεις αναρτήσεις που δεν βγήκαν, όσες περιμένουν έγκριση και λογαριασμούς που θέλουν νέα σύνδεση.</p></div>`) : html`<ul class="notices">
+    ${none ? (loading ? html`<div class="pad"><${Wait}/></div>` : html`<div class="pad"><p class="muted">Όλα εντάξει. Εδώ θα δεις ό,τι σου αναθέτουν, αναρτήσεις που δεν βγήκαν ή περιμένουν έγκριση και λογαριασμούς που θέλουν νέα σύνδεση.</p></div>`) : html`<ul class="notices">
       ${sick.map((a) => html`<${Notice} key=${a.id} i="link" kind=${a.health === 'broken' ? 'bad' : 'warn'} title=${`${a.name}, ${netName(a.network)}`} sub=${a.healthNote} onClick=${() => { onClose(); go(`connect-${a.network}`); }}/>`)}
+      ${news.map((x) => html`<${Notice} key=${`${x.account}${x.id}`} i="person" kind="go" title=${`Ανάθεση από: ${nameOf(x.task.by)}`} sub=${x.task.note || x.text || 'Χωρίς κείμενο'} at=${x.task.at} onClick=${() => { onClose(); go(x.to); }}/>`)}
       ${failed.map((p) => html`<${Notice} key=${p.id} i="warn" kind="bad" title=${p.status === 'partial' ? 'Δεν βγήκε παντού' : p.status === 'unknown' ? 'Θέλει έλεγχο' : 'Δεν βγήκε'} sub=${text(p)} at=${p.at} end=${marks(p)} onClick=${() => show(p)}/>`)}
       ${may('full') && pending.map((p) => html`<${Notice} key=${p.id} i="clock" kind="go" title=${`Περιμένει έγκριση: ${p.by?.name || 'Ιδιοκτήτης'}`} sub=${text(p)} at=${p.log?.at(-1)?.at} end=${marks(p)} onClick=${() => show(p)}/>`)}
       ${mine.map((p) => html`<${Notice} key=${p.id} i="no" kind="warn" title="Δεν εγκρίθηκε" sub=${p.log?.findLast((l) => l.kind === 'rejected')?.text || text(p)} at=${p.log?.at(-1)?.at} end=${marks(p)} onClick=${() => show(p)}/>`)}</ul>`}

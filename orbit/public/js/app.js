@@ -4,7 +4,7 @@ import { html, render, useCallback, useEffect, useMemo, useRef, useState } from 
 import { App, Btn, Dialog, Empty, Toasts, Wait, covered, forget, toast, useSaved } from './ui.js';
 import { clearCache, del, get, isDemo, live, post, put, touch, useApi, useMany, whenSignedOut } from './api.js';
 import { Dock, Help, Notices, Side } from './shell.js';
-import { can } from './shared/board.js';
+import { ROLES, can } from './shared/board.js';
 import { ORDER } from './shared/networks.js';
 import { Home } from './views/home.js';
 import { Inbox } from './views/inbox.js';
@@ -31,7 +31,7 @@ function parse(route) {
   return Object.hasOwn(PAGES, page) && !['guide', 'pick'].includes(page) ? { page, rest } : { page: 'home', rest: [] };
 }
 const JUMP = { KeyH: 'home', KeyI: 'inbox', KeyC: 'calendar', KeyQ: 'queue', KeyD: 'drafts', KeyR: 'reviews', KeyA: 'reports', KeyS: 'settings' };
-const waits = (rows) => rows.reduce((n, r) => n + (r.data?.items || []).filter((x) => !x.done).length, 0);
+const waits = (rows) => rows.flatMap((r) => r.data?.items || []).filter((x) => !x.done);
 
 function Shell({ state, patch, reload, leave }) {
   const [route, setRoute] = useState(readRoute);
@@ -48,13 +48,17 @@ function Shell({ state, patch, reload, leave }) {
   const of = (what) => accounts.filter((a) => a.can.includes(what));
   const may = (role) => can(state.me, role);
   const counts = useApi('/counts').data;
-  const open = waits(useMany(live.inbox(of('inbox'))).rows);
-  const waiting = waits(useMany(live.reviews(of('reviews')), { asks: false }).rows);
+  const messages = waits(useMany(live.inbox(of('inbox'))).rows), reviews = waits(useMany(live.reviews(of('reviews')), { asks: false }).rows);
+  /* Whoever can take care of a message, and what each of us has been given. */
+  const people = [{ id: 'owner', name: state.settings.owner || ROLES.owner.name, role: 'owner' }, ...state.team].filter((p) => can(p, 'needs'));
+  const mine = [...messages.map((x) => ({ ...x, to: `inbox/mine/${x.id}` })), ...reviews.map((x) => ({ ...x, to: 'reviews' }))].filter((x) => x.task?.to === state.me.id);
+  const news = mine.filter((x) => x.task.by !== state.me.id);
   const sick = accounts.filter((a) => a.health !== 'ok').length;
-  const notices = sick + (counts?.failed || 0) + (may('full') ? counts?.pending || 0 : counts?.rejected || 0);
+  const notices = sick + news.length + (counts?.failed || 0) + (may('full') ? counts?.pending || 0 : counts?.rejected || 0);
 
   const app = {
-    state, reload, accounts, of, me: state.me, may, board: state.board, team: state.team, counts, open, waiting, notices,
+    state, reload, accounts, of, me: state.me, may, board: state.board, team: state.team, people, mine, news, counts, open: messages.length, waiting: reviews.length, notices,
+    nameOf: (id) => people.find((p) => p.id === id)?.name || state.team.find((p) => p.id === id)?.name || 'πρώην μέλος',
     route, page, rest, keys, path: page === 'inbox' ? ['inbox', ...rest.slice(0, 1).filter((v) => v !== 'all')].join('/') : [page, ...rest].join('/'), go,
     byId: (id) => accounts.find((a) => a.id === id),
     compose: (d) => setDraft({ ...d, n: Date.now() }), openPost,

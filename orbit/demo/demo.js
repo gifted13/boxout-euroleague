@@ -87,18 +87,18 @@ const feeds = {
 };
 
 const who = (name, tint) => ({ name, tint });
-const I = (id, account, network, h, author, text, parent, extra = {}) => ({ id, target: id, account, network, kind: 'comment', at: back(h), author, text, url: 'https://example.com/', parent, replies: [], canReply: true, done: false, tags: [], saved: false, ...extra });
+const I = (id, account, network, h, author, text, parent, extra = {}) => ({ id, target: id, account, network, kind: 'comment', at: back(h), author, text, url: 'https://example.com/', parent, replies: [], canReply: true, done: false, tags: [], saved: false, task: null, acts: { facebook: ['like', 'hide', 'delete'], instagram: ['hide', 'delete'] }[network] || [], liked: false, hidden: false, ...extra });
 const sunset = { text: 'Ηλιοβασίλεμα από τη σέλα. Ποια είναι η δική σου ώρα;', media: art('promenade'), url: 'https://example.com/' };
 const inbox = {
-  ig1: [I('m1', 'ig1', 'instagram', 0.4, who('niki.pap', '#ffd7c2'), 'Γίνεται να κρατήσω δύο ποδήλατα με παιδικό κάθισμα για την Κυριακή το πρωί;', sunset, { tags: ['t4'] }),
+  ig1: [I('m1', 'ig1', 'instagram', 0.4, who('niki.pap', '#ffd7c2'), 'Γίνεται να κρατήσω δύο ποδήλατα με παιδικό κάθισμα για την Κυριακή το πρωί;', sunset, { tags: ['t4'], saved: true }),
     I('m2', 'ig1', 'instagram', 3, who('thanos_walks', '#c9ecd9'), 'Τι ώρα τη βγάλατε; Θέλω να πάω να τη δω κι εγώ 😍', sunset),
     I('m3', 'ig1', 'instagram', 26, who('elena.kom', '#d5e4ff'), 'Τα κράνη τα απολυμαίνετε;', { text: 'Η νέα έκδοση της εφαρμογής ξεκλειδώνει το ποδήλατο χωρίς να ανοίξεις κάμερα.', media: art('app', 1080, 1350) }, { done: true, replies: [{ id: 'r1', text: 'Ναι, μετά από κάθε χρήση. Και αν θες, σου δίνουμε κάλυμμα μιας χρήσης.', at: back(25), mine: true }] })],
-  fb1: [I('m4', 'fb1', 'facebook', 1.7, who('Στέλιος Μάνος', '#ffe3a3'), 'Η βάση στην Καλαμαριά είναι άδεια εδώ και δύο μέρες. Θα φέρετε ποδήλατα;', { text: 'Το συνεργείο μένει ανοιχτό και το Σάββατο, 10:00 με 15:00.', media: art('workshop') }, { tags: ['t5', 't4'], saved: true }),
+  fb1: [I('m4', 'fb1', 'facebook', 1.7, who('Στέλιος Μάνος', '#ffe3a3'), 'Η βάση στην Καλαμαριά είναι άδεια εδώ και δύο μέρες. Θα φέρετε ποδήλατα;', { text: 'Το συνεργείο μένει ανοιχτό και το Σάββατο, 10:00 με 15:00.', media: art('workshop') }, { tags: ['t5', 't4'], task: { to: 'owner', by: ismini.id, note: 'Τη Δευτέρα πάνε δεκαπέντε ποδήλατα. Απαντάς εσύ;', at: back(1.2) } }),
     I('m5', 'fb1', 'facebook', 20, who('Βάσω Τερζή', '#f4d1ea'), 'Πολύ ευγενικά παιδιά, μου έφτιαξαν το φρένο επιτόπου.', { text: 'Το συνεργείο μένει ανοιχτό και το Σάββατο, 10:00 με 15:00.', media: art('workshop') })],
   x1: [I('m6', 'x1', 'x', 5, who('Ορέστης', '#cfe8ee'), '@petalia_bikes το κίτρινο κράνος είναι δικό μου, έρχομαι για τον καφέ!', null, { kind: 'mention' })],
 };
 
-const V = (id, account, network, h, author, stars, text, extra = {}) => ({ id, account, network, at: back(h), author, stars, text, reply: null, tags: [], saved: false, done: Boolean(extra.reply), ...extra });
+const V = (id, account, network, h, author, stars, text, extra = {}) => ({ id, account, network, at: back(h), author, stars, text, reply: null, tags: [], saved: false, task: null, done: Boolean(extra.reply), ...extra });
 const reviews = {
   gb1: { summary: { average: 4.6, count: 318 }, items: [V('v1', 'gb1', 'gbp', 7, 'Αναστασία Γ.', 5, 'Πήραμε τέσσερα ποδήλατα για όλη τη μέρα. Μας ρύθμισαν τις σέλες, μας έδωσαν χάρτη και μας περίμεναν δέκα λεπτά παραπάνω στο κλείσιμο.'),
     V('v2', 'gb1', 'gbp', 52, 'Marco B.', 4, 'Great bikes and friendly people. The base near the port was hard to find.', { reply: { text: 'Thank you Marco! We are putting up a bigger sign at the port this month.', at: back(40), state: 'pending' } }),
@@ -190,18 +190,24 @@ function live(kind, method, body, q) {
     m.replies.push(reply); m.done = true;
     return { reply };
   }
+  if (kind === 'act') {
+    if (body.act === 'delete') inbox[body.account] = inbox[body.account].filter((m) => m.id !== body.id);
+    else find(inbox[body.account], body.id)[body.act === 'like' ? 'liked' : 'hidden'] = body.on;
+    return {};
+  }
   const r = find(reviews[body?.account || account].items, body?.id || q('id'));
   r.reply = method === 'DELETE' ? null : { text: body.text, at: now(), state: r.network === 'play' ? 'published' : 'pending' };
   r.done = Boolean(r.reply);
   return { reply: r.reply };
 }
-function marks({ items, done, saved, tag, untag }) {
+function marks({ items, done, saved, tag, untag, task }) {
   const all = [...Object.values(inbox).flat(), ...Object.values(reviews).flatMap((r) => r.items)];
   for (const x of all.filter((y) => items.some((i) => i.id === y.id && i.account === y.account))) {
     if (typeof done === 'boolean') x.done = done;
     if (typeof saved === 'boolean') x.saved = saved;
     if (tag) x.tags = [...x.tags.filter((t) => t !== tag), tag];
     if (untag) x.tags = x.tags.filter((t) => t !== untag);
+    if (task !== undefined) x.task = task && { ...task, by: me.id, at: now() };
   }
   return {};
 }

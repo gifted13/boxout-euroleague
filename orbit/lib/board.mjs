@@ -21,7 +21,7 @@ const any = () => true;
 const KINDS = {
   tags: { max: 200, clean: (b) => ({ name: words(b.name, 40, 'Δώσε όνομα στην ετικέτα.').replace(/\s+/g, ' '), color: color(b.color) }), same: 'Υπάρχει ήδη ετικέτα με αυτό το όνομα.' },
   replies: { max: 200, clean: (b) => ({ name: words(b.name, 80, 'Δώσε τίτλο στην απάντηση.'), text: words(b.text, 4000, 'Γράψε το κείμενο της απάντησης.') }) },
-  views: { max: 50, clean: (b) => ({ name: words(b.name, 60, 'Δώσε όνομα στην προβολή.'), accounts: some(b.accounts, any), kinds: some(b.kinds, (k) => ['comment', 'mention'].includes(k)), tags: some(b.tags, any), done: b.done === true }), same: 'Υπάρχει ήδη προβολή με αυτό το όνομα.' },
+  views: { max: 50, clean: (b) => ({ name: words(b.name, 60, 'Δώσε όνομα στην προβολή.'), accounts: some(b.accounts, any), kinds: some(b.kinds, (k) => ['comment', 'mention'].includes(k)), tags: some(b.tags, any), people: some(b.people, any), done: b.done === true }), same: 'Υπάρχει ήδη προβολή με αυτό το όνομα.' },
   notes: { max: 1000, clean: (b) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b.day || '')) throw new Problem('Διάλεξε ημέρα.', 422);
     return { day: b.day, text: words(b.text, 500, 'Γράψε τη σημείωση.'), color: color(b.color) };

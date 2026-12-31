@@ -26,7 +26,8 @@ export async function seed(me) {
   await keep('views', { name: 'Ερωτήσεις πελατών', accounts: [], kinds: [], tags: [question], done: false });
   await keep('notes', { day: at(4, 12).slice(0, 10), text: 'Αγώνας δρόμου στην παραλία', color: 'blue' });
   await me.call('PUT', '/marks', { items: [{ account: id('facebook'), id: 'fb-901_1' }], tag: complaint, saved: true });
-  await me.call('PUT', '/marks', { items: [{ account: id('instagram'), id: 'ig-1801_1' }], tag: question });
+  await me.call('PUT', '/marks', { items: [{ account: id('instagram'), id: 'ig-1801_1' }], tag: question, task: { to: nikos.id } });
+  await ismini.call('PUT', '/marks', { account: id('facebook'), id: 'fb-901_1', task: { to: 'owner', note: 'Τη Δευτέρα πάνε δεκαπέντε ποδήλατα. Απαντάς εσύ;' } });
   const zone = 'Europe/Athens';
   await me.call('PUT', `/queues/${id('instagram')}`, { times: { ...week([1, 2, 3, 4, 5], 570, 1140), 6: [660] }, zone });
   await me.call('PUT', `/queues/${id('facebook')}`, { times: week([1, 3, 5], 720), zone });

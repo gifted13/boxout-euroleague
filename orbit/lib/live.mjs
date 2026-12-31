@@ -7,6 +7,8 @@ import { Problem } from './problem.mjs';
 import { cache, get, pool, put, update } from './store.mjs';
 import { one, use } from './accounts.mjs';
 import { onlyTags } from './board.mjs';
+import { member } from './team.mjs';
+import { can } from '../public/js/shared/board.js';
 
 const MINUTES = { x: 60, linkedin: 30 }; // X charges for reading, LinkedIn counts the calls of a day
 const CAN = { feed: 'feed', inbox: 'inbox', reviews: 'reviews', insights: 'insights' };
@@ -39,7 +41,7 @@ export async function insights(id, { days, ...opts }) {
 /* ---------- what people did with a message or a review in Orbit ---------- */
 
 const marksOf = (id) => `marks/${id}`;
-const KEPT = 90 * 864e5;
+const KEPT = 2000; // of each kind for an account, the newest: far more than a platform sends at once
 const time = (t) => Date.parse(t) || 0;
 
 /** Done: marked here, or answered by the account itself, with nothing newer from the other side. */
@@ -47,7 +49,10 @@ function isDone(id, { theirs, ours }, marks) {
   const done = Math.max(marks?.done?.[id] || 0, ours);
   return done > 0 && done >= theirs && !((marks?.open?.[id] || 0) > done);
 }
-const organised = (id, marks) => ({ tags: marks?.tags?.[id]?.ids || [], saved: Boolean(marks?.saved?.[id]) });
+const organised = (id, marks) => {
+  const { to, by, note, at } = marks?.tasks?.[id] || {};
+  return { tags: marks?.tags?.[id]?.ids || [], saved: Boolean(marks?.saved?.[id]), task: to ? { to, by, note, at: new Date(at).toISOString() } : null };
+};
 
 export async function inbox(id, opts) {
   const [r, marks] = await Promise.all([ask('inbox', id, opts), get(marksOf(id))]);
@@ -60,21 +65,30 @@ export async function reviews(id, opts) {
   return { ...r.data, items: r.data.items.map((x) => ({ ...x, ...own(r.account), done: isDone(x.id, x.reply ? { theirs: 0, ours: 1 } : { theirs: time(x.at), ours: 0 }, marks), ...organised(x.id, marks) })), ...stamp(r) };
 }
 
-/** Completes, saves or tags messages and reviews: one, or many at once. */
-export async function mark({ items, account, id, ...set }) {
+/** Somebody of the team, who can do something about a message. */
+async function given(task, me) {
+  const to = String(task.to), who = to === 'owner' ? { role: 'owner' } : await member(to);
+  if (!who || !can(who, 'needs')) throw new Problem('Διάλεξε κάποιον της ομάδας που απαντά ή οργανώνει μηνύματα.', 422);
+  return { at: Date.now(), to, by: me?.id || 'owner', note: typeof task.note === 'string' ? task.note.replace(/\s+/g, ' ').trim().slice(0, 300) : '' };
+}
+
+/** Completes, saves, tags or hands over messages and reviews: one, or many at once. */
+export async function mark({ items, account, id, ...set }, me) {
   const list = Array.isArray(items) ? items : [{ account, id }];
   if (!list.length || list.length > 500 || !list.every((x) => typeof x?.id === 'string' && /^[\w.:-]{1,300}$/.test(x.id))) throw new Problem('Άγνωστο μήνυμα.', 422);
   const [tag] = await onlyTags([set.tag]);
   if (set.tag && !tag) throw new Problem('Η ετικέτα δεν υπάρχει πια.', 422);
+  const task = set.task ? await given(set.task, me) : null;
   const now = Date.now();
-  const recent = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => (v.at || v) > now - KEPT));
+  const newest = (o) => Object.fromEntries(Object.entries(o || {}).sort(([, a], [, b]) => (b.at || b) - (a.at || a)).slice(0, KEPT));
   const groups = Map.groupBy(list, (x) => x.account);
   await Promise.all([...groups.keys()].map(one));
   await pool([...groups], ([to, group]) => update(marksOf(to), (d) => {
-    const next = { done: recent(d?.done), open: recent(d?.open), saved: recent(d?.saved), tags: recent(d?.tags) };
+    const next = { done: newest(d?.done), open: newest(d?.open), saved: newest(d?.saved), tags: newest(d?.tags), tasks: newest(d?.tasks) };
     for (const { id: item } of group) {
       if (typeof set.done === 'boolean') { delete next.done[item]; delete next.open[item]; next[set.done ? 'done' : 'open'][item] = now; }
       if (typeof set.saved === 'boolean') { if (set.saved) next.saved[item] = now; else delete next.saved[item]; }
+      if (task) next.tasks[item] = task; else if (set.task === null) delete next.tasks[item];
       const ids = next.tags[item]?.ids || [];
       if (tag && !ids.includes(tag)) next.tags[item] = { at: now, ids: [...ids, tag] };
       if (set.untag && ids.includes(set.untag)) { const left = ids.filter((x) => x !== set.untag); if (left.length) next.tags[item] = { at: now, ids: left }; else delete next.tags[item]; }
@@ -91,12 +105,12 @@ const words = (v, max) => {
 };
 /** An answer sent twice is worse than one that needs a look. */
 const once = (job) => job.catch((e) => { if (e.unsure) throw new Problem('Δεν ήρθε επιβεβαίωση από την πλατφόρμα. Κοίτα αν ανέβηκε η απάντηση πριν την ξαναστείλεις.', 502); throw e; });
-/** Changes one item in the kept answer, so the screen is right without asking the platform again. */
+/** Changes one item in the kept answer, or takes it out, so the screen is right without asking the platform again. */
 const amend = (kind, id, item, edit) => update(`${kind}/${id}`, (d) => {
   const list = kind === 'inbox' ? d?.data : d?.data?.items;
   const k = list?.findIndex((x) => x.id === item) ?? -1;
   if (k < 0) return undefined;
-  const next = list.with(k, edit(list[k]));
+  const now = edit(list[k]), next = now ? list.with(k, now) : list.toSpliced(k, 1);
   return { ...d, data: kind === 'inbox' ? next : { ...d.data, items: next } };
 }, cache()).catch(() => {});
 
@@ -106,6 +120,16 @@ export async function reply({ account, id, target, text }) {
   const sent = { id: String(r?.id || `sent-${Date.now()}`), text: body, at: new Date().toISOString(), mine: true };
   await Promise.all([amend('inbox', account, id, (m) => ({ ...m, replies: [...m.replies, sent] })), mark({ account, id, done: true })]);
   return { reply: sent };
+}
+
+/** Likes, hides or deletes a comment of somebody else, as far as the network lets the account do it. */
+export async function act({ account, id, act: what, on }) {
+  const m = (await ask('inbox', account)).data.find((x) => x.id === id);
+  if (!m) throw new Problem('Το μήνυμα δεν υπάρχει πια.', 404);
+  if (!m.acts?.includes(what)) throw new Problem('Το δίκτυο δεν το επιτρέπει για αυτό το σχόλιο.', 422);
+  const yes = on !== false;
+  await use(account, (ctx, platform) => platform.act(ctx, { target: m.target, act: what, on: yes }));
+  await amend('inbox', account, id, (x) => (what === 'delete' ? null : { ...x, [what === 'like' ? 'liked' : 'hidden']: yes }));
 }
 
 export async function answer({ account, id, target, reply: old, text }) {

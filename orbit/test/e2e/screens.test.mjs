@@ -9,7 +9,7 @@ let o;
 before(async () => { o = await start({ seeded: true }); });
 after(() => o?.stop());
 
-const ROUTES = ['home', 'inbox', 'inbox/comments', 'inbox/mentions', 'inbox/saved', 'inbox/done', 'calendar', 'queue', 'drafts', 'approval', 'rejected', 'failed', 'reviews', 'reports', 'reports/posts',
+const ROUTES = ['home', 'inbox', 'inbox/comments', 'inbox/mentions', 'inbox/mine', 'inbox/saved', 'inbox/done', 'calendar', 'queue', 'drafts', 'approval', 'rejected', 'failed', 'reviews', 'reports', 'reports/posts',
   'reports/facebook_104400110022', 'reports/instagram_17841400000000001', 'reports/ga4_321', 'reports/gbp_4455667788', 'settings', ...['me', 'accounts', 'team', 'tags', 'replies', 'queue', 'pages', 'data'].map((s) => `settings/${s}`), ...ORDER.map((n) => `connect-${n}`)];
 const PAGES = 4;
 
@@ -85,7 +85,16 @@ for (const size of Object.keys(SIZES)) {
     await page.locator('.msg .opener').first().click();
     await page.locator('.thread').waitFor();
     await check('a message');
+    await page.locator('.read').getByRole('button', { name: 'Ανάθεση' }).click();
+    await page.getByLabel('Σημείωση (προαιρετική)').waitFor();
+    await check('who takes care of it');
+    await page.keyboard.press('Escape');
     if (size !== 'wide') { await page.getByRole('button', { name: 'Πίσω στη λίστα' }).click(); await page.locator('.msg').first().waitFor(); }
+    await page.getByRole('button', { name: 'Επιλογές για το inbox' }).click();
+    await page.getByRole('button', { name: 'Επιλογή πολλών' }).click();
+    await page.locator('.msg').getByRole('checkbox').first().check();
+    await page.getByRole('group', { name: 'Ενέργειες για τα επιλεγμένα' }).waitFor();
+    await check('several at once');
     await page.close();
   });
 

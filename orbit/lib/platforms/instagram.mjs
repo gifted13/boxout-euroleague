@@ -76,7 +76,7 @@ async function feed(ctx) {
 }
 
 async function inbox(ctx) {
-  const who = 'id,text,timestamp,username,from{id,username}';
+  const who = 'id,text,timestamp,username,hidden,from{id,username}';
   const r = await graph(ctx, `/${id(ctx)}/media`, { query: { limit: 25, fields: `id,caption,permalink,media_type,media_url,thumbnail_url,comments_count,comments.limit(30){${who},replies.limit(15){${who}}}` } });
   const mine = (c) => (c.from?.username || c.username) === name(ctx) || c.from?.id === id(ctx);
   const person = (c) => ({ name: c.from?.username || c.username || 'Χρήστης του Instagram' });
@@ -84,11 +84,12 @@ async function inbox(ctx) {
     id: `ig-${c.id}`, target: c.id, kind: 'comment', at: iso(c.timestamp), author: person(c), text: c.text || '', url: p.permalink, media: [],
     parent: { text: p.caption || '', url: p.permalink, media: picture(p) },
     replies: (c.replies?.data || []).map((x) => ({ id: x.id, text: x.text || '', at: iso(x.timestamp), mine: mine(x), author: person(x) })).sort((a, b) => new Date(a.at) - new Date(b.at)),
-    canReply: true,
+    canReply: true, acts: ['hide', 'delete'], hidden: Boolean(c.hidden),
   })));
 }
 
 const reply = async (ctx, { target, text }) => ({ id: (await graph(ctx, `/${target}/replies`, { method: 'POST', form: { message: text } })).id });
+const act = (ctx, { target, act: what, on }) => graph(ctx, `/${target}`, what === 'delete' ? { method: 'DELETE' } : { method: 'POST', form: { hide: on } });
 
 const TOTALS = ['views', 'reach', 'accounts_engaged', 'total_interactions', 'likes', 'comments', 'saves', 'shares', 'profile_links_taps'];
 
@@ -111,4 +112,4 @@ async function insights(ctx, { days }) {
   };
 }
 
-export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, comment, feed, inbox, reply, insights };
+export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, comment, feed, inbox, reply, act, insights };

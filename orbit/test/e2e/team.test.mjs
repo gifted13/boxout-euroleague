@@ -88,7 +88,48 @@ test('corrected, sent again and approved, it goes out', async () => {
   assert.equal(meta.db.posts[0].message, 'Κάθε Τρίτη, 20% έκπτωση.');
 });
 
+test('a message changes hands, with a word about it', async () => {
+  await I.go('inbox');
+  await owner.locator('.msg', { hasText: 'Στέλιος Μάνος' }).locator('.opener').click();
+  const talk = owner.getByRole('region', { name: 'Μήνυμα από Στέλιος Μάνος' });
+  await I.press('Ανάθεση', talk);
+  await owner.getByLabel('Σημείωση (προαιρετική)').fill('Ξέρεις πόσα ποδήλατα πάνε τη Δευτέρα;');
+  await I.press('Μαρία');
+  await I.see('Ανατέθηκε: Μαρία.');
+  await I.see('Ανάθεση: Μαρία', talk);
+  await owner.locator('.msg', { hasText: 'Στέλιος Μάνος' }).getByText('Μαρία').waitFor();
+
+  await maria.reload();
+  await maria.getByRole('button', { name: 'Ειδοποιήσεις 1' }).click();
+  await maria.locator('.notice', { hasText: 'Ξέρεις πόσα ποδήλατα' }).click();
+  await maria.getByRole('heading', { name: 'Ανατέθηκαν σε μένα' }).waitFor();
+  await maria.getByRole('link', { name: 'Ανατέθηκαν σε μένα 1' }).waitFor();
+  const hers = maria.getByRole('region', { name: 'Μήνυμα από Στέλιος Μάνος' });
+  await she.see('Ξέρεις πόσα ποδήλατα πάνε τη Δευτέρα;', hers);
+  assert.equal(await hers.getByRole('button', { name: 'Απόκρυψη' }).count(), 0, 'she organises, and does not touch what is public');
+  await she.press('Ανάθεση', hers);
+  await maria.getByLabel('Σημείωση (προαιρετική)').fill('Δεκαπέντε.');
+  await she.press('Ιδιοκτήτης');
+  await she.see('Ανάθεση: Ιδιοκτήτης', hers); // still open, in case it was a mistake
+  await she.see('Δεν έμεινε άλλο ανοιχτό.');
+  await maria.getByRole('link', { name: 'Ανατέθηκαν σε μένα', exact: true }).click();
+  await maria.getByRole('heading', { name: 'Τίποτα για σένα' }).waitFor();
+
+  await owner.reload();
+  await owner.getByRole('button', { name: 'Ειδοποιήσεις 1' }).click();
+  await owner.locator('.notice', { hasText: 'Ανάθεση από: Μαρία' }).click();
+  await I.see('Δεκαπέντε.', talk);
+  await I.press('Ολοκλήρωση', talk);
+  await owner.getByRole('heading', { name: 'Τίποτα για σένα' }).waitFor();
+  await I.go('inbox');
+  await I.press('Ανάθεση', owner.locator('.head'));
+  await owner.locator('.opt', { hasText: 'Χωρίς ανάθεση' }).click();
+  await I.until(async () => await owner.locator('.msg').count() === 3, 'the open ones that nobody has');
+  await owner.keyboard.press('Escape');
+});
+
 test('the owner can ask for a second pair of eyes too', async () => {
+  await I.go('approval');
   await I.write('Από Δευτέρα η βάση της Καλαμαριάς έχει δεκαπέντε ποδήλατα.', 'Facebook');
   await I.sheet.getByRole('switch', { name: 'Να εγκριθεί πρώτα από κάποιον' }).check();
   await I.press('Αποστολή για έγκριση');

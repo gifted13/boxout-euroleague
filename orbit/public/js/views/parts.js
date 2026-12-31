@@ -15,6 +15,13 @@ export function TagFilter({ value, onChange }) {
   const { board } = useApp();
   return board.tags.length ? html`<${Choose} label="Ετικέτες" options=${board.tags.map((t) => ({ id: t.id, text: t.name, node: html`<${Dot} c=${t.color}/>` }))} value=${value} onChange=${onChange}/>` : null;
 }
+/** Who has been given a message. There is nobody to choose from before there is a team. */
+export function PeopleFilter({ value = [], onChange }) {
+  const { people } = useApp();
+  return people.length > 1 ? html`<${Choose} label="Ανάθεση" options=${[{ id: 'none', text: 'Χωρίς ανάθεση' }, ...people.map((p) => ({ id: p.id, text: p.name, node: html`<${Bubble} a=${p} s=${28}/>` }))]} value=${value} onChange=${onChange}/>` : null;
+}
+/** What somebody had before leaving is nobody's now. */
+export const givenTo = (x, list, people) => !list.length || list.includes(people.some((p) => p.id === x.task?.to) ? x.task.to : 'none');
 /** At the end of a row of filters, once one of them is set. */
 export const Reset = ({ on, onClick }) => (on ? html`<button type="button" class="btn quiet slim" onClick=${onClick}>Καθαρισμός φίλτρων</button>` : null);
 

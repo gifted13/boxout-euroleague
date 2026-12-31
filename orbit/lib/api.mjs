@@ -91,9 +91,10 @@ const ROUTES = {
   'read GET live/insights': ({ account, fresh, q }) => live.insights(account, { fresh, days: Number(q.get('days')) }),
   'read GET live/creator': ({ account }) => live.creator(account),
   'full POST live/reply': ({ body }) => live.reply(body),
+  'full POST live/act': ({ body }) => live.act(body),
   'full PUT live/review': ({ body }) => live.answer(body),
   'full DELETE live/review': ({ account, q }) => live.unanswer({ account, id: q.get('id'), target: q.get('target'), reply: q.get('reply') }),
-  'needs PUT marks': ({ body }) => live.mark(body),
+  'needs PUT marks': ({ me, body }) => live.mark(body, me),
 };
 /** Notes and views are for everybody who works here. Tags and saved replies are the voice of the team. */
 const shared = (kind) => (['notes', 'views'].includes(kind) ? 'needs' : 'full');

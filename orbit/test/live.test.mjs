@@ -136,10 +136,56 @@ test('done and open again, and a new answer from the other side opens it by itse
   await me.call('PUT', '/marks', { account: 'nobody', id, done: true }, 404);
 });
 
-test('old marks are forgotten after ninety days', async () => {
-  await put(`marks/${FB}`, { done: { old: Date.now() - 91 * 864e5, recent: Date.now() - 864e5 }, open: {} });
-  await me.call('PUT', '/marks', { account: FB, id: 'fb-901_1', done: true });
-  assert.deepEqual(Object.keys((await get(`marks/${FB}`)).done).sort(), ['fb-901_1', 'recent']);
+test('a mark lasts as long as the connection, up to the two thousand newest', async () => {
+  const long = Date.now() - 400 * 864e5;
+  await put(`marks/${FB}`, { done: { 'fb-901_1': Date.now() - 36e5, ...Object.fromEntries(Array.from({ length: 2100 }, (_, k) => [`old-${k}`, long - k])) }, open: {} });
+  await me.call('PUT', '/marks', { account: FB, id: 'fb-900_1', done: true });
+  const { done } = await get(`marks/${FB}`);
+  assert.ok(done['fb-900_1'] && done['fb-901_1'] && done['old-0'], 'a quiet page keeps what it finished long ago');
+  assert.ok(!done['old-2099'] && Object.keys(done).length === 2001);
+  await me.call('DELETE', `/accounts/${FB}`);
+  assert.equal(await get(`marks/${FB}`), null);
+});
+
+test('a message is handed to somebody of the team, and taken back', async () => {
+  const first = async () => (await live('inbox', FB)).items[0], id = 'fb-901_1';
+  const maria = await me.bring('Μαρία', 'needs'), guest = await me.bring('Πέτρος', 'read');
+  assert.equal((await first()).task, null);
+  await me.call('PUT', '/marks', { account: FB, id, task: { to: maria.id, note: '  Πόσα ποδήλατα\n πάνε τη Δευτέρα;  ' } });
+  const { task } = await first();
+  assert.deepEqual([task.to, task.by, task.note], [maria.id, 'owner', 'Πόσα ποδήλατα πάνε τη Δευτέρα;']);
+  assert.ok(Date.parse(task.at) > Date.now() - 5000);
+  await maria.call('PUT', '/marks', { items: [{ account: FB, id }, { account: GB, id: 'gb-1' }], task: { to: 'owner' } });
+  assert.deepEqual([(await first()).task.to, (await first()).task.by, (await get(`marks/${GB}`)).tasks['gb-1'].to], ['owner', maria.id, 'owner']);
+  await me.call('PUT', '/marks', { account: FB, id, done: true });
+  assert.equal((await first()).task.to, 'owner', 'finishing it does not forget who did it');
+  await me.call('PUT', '/marks', { account: FB, id, task: null });
+  assert.equal((await first()).task, null);
+  for (const to of ['nobody', guest.id, undefined]) await me.call('PUT', '/marks', { account: FB, id, task: { to } }, 422);
+  await guest.call('PUT', '/marks', { account: FB, id, task: { to: 'owner' } }, 403);
+});
+
+test('a comment is liked, hidden and deleted where the network allows it', async () => {
+  const ask = (account, id, act, on, status) => me.call('POST', '/live/act', { account, id, act, on }, status), first = async (a) => (await live('inbox', a)).items[0];
+  const said = () => meta.db.posts[0].comments[0], pic = () => meta.db.ig[0].comments[0];
+  assert.deepEqual([(await first(FB)).acts, (await first(IG)).acts, (await first(X)).acts], [['like', 'hide', 'delete'], ['hide', 'delete'], undefined]);
+  for (const on of [true, false]) {
+    await ask(FB, 'fb-901_1', 'like', on);
+    await ask(FB, 'fb-901_1', 'hide', on);
+    await ask(IG, 'ig-1801_1', 'hide', on);
+    assert.deepEqual([said().user_likes, said().is_hidden, pic().hidden], [on, on, on]);
+    const m = await first(FB);
+    assert.deepEqual([m.liked, m.hidden, (await first(IG)).hidden], [on, on, on]);
+  }
+  const n = asked();
+  await ask(IG, 'ig-1801_1', 'like', true, 422);
+  await ask(FB, 'fb-901_1', 'burn', true, 422);
+  await ask(FB, 'fb-104400110022_901', 'delete', true, 404); // a post is not a comment of the inbox
+  assert.equal(asked(), n, 'nobody was bothered');
+  await ask(X, (await first(X)).id, 'delete', true, 422);
+  await (await me.bring('Νικόλας', 'needs')).call('POST', '/live/act', { account: FB, id: 'fb-901_1', act: 'delete' }, 403);
+  for (const [a, id] of [[FB, 'fb-901_1'], [IG, 'ig-1801_1']]) { await ask(a, id, 'delete'); assert.deepEqual((await live('inbox', a)).items, []); }
+  assert.deepEqual([meta.db.posts[0].comments.map((c) => c.id), meta.db.ig[0].comments], [['901_2'], []], 'only the account\'s own one is left');
 });
 
 test('no answer to a reply: the person is told to look first', async () => {

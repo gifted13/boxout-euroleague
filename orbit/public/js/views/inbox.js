@@ -6,8 +6,8 @@ import { Bubble, Btn, Choose, Dialog, Empty, Failures, Fresh, Head, Icon, Menu, 
 import { amend, invalidate, live, post, useMany } from '../api.js';
 import { netName } from '../shared/networks.js';
 import { ago, count, plain, when } from '../format.js';
-import { AccountFilter, EmojiPick, FormWindow, NoAccounts, Reset, TagFilter, Tags } from './parts.js';
-import { Bulk, MarkButtons, Tick, flip, keyOf, mark } from './marks.js';
+import { AccountFilter, EmojiPick, FormWindow, NoAccounts, PeopleFilter, Reset, TagFilter, Tags, givenTo } from './parts.js';
+import { Bulk, MarkButtons, Task, Tick, flip, keyOf, mark } from './marks.js';
 
 const KINDS = [{ id: 'comment', text: 'Σχόλια' }, { id: 'mention', text: 'Mentions' }];
 const kindName = (m) => (m.kind === 'mention' ? 'Mention' : 'Σχόλιο');
@@ -15,10 +15,13 @@ const VIEWS = {
   all: { name: 'Όλα τα μηνύματα', ok: () => true },
   comments: { name: 'Σχόλια', ok: (m) => m.kind === 'comment' },
   mentions: { name: 'Mentions', ok: (m) => m.kind === 'mention' },
+  mine: { name: 'Ανατέθηκαν σε μένα', ok: (m, me) => m.task?.to === me.id, none: 'Τίποτα για σένα', text: 'Εδώ έρχονται τα μηνύματα που σου αναθέτει κάποιος από την ομάδα.' },
   saved: { name: 'Αποθηκευμένα', ok: (m) => m.saved, whole: true, none: 'Τίποτα αποθηκευμένο', text: 'Με τον σελιδοδείκτη ενός μηνύματος το κρατάς εδώ για μετά.' },
   done: { name: 'Ολοκληρωμένα', ok: (m) => m.done, whole: true, none: 'Τίποτα ακόμη εδώ', text: 'Ό,τι ολοκληρώνεις ή απαντάς μεταφέρεται εδώ.' },
 };
-const NONE = { accounts: [], kinds: [], tags: [] };
+const NONE = { accounts: [], kinds: [], tags: [], people: [] };
+
+const filtersOf = (v) => ({ accounts: v.accounts, kinds: v.kinds, tags: v.tags, people: v.people || [], all: v.done });
 
 export function Inbox() {
   const { rest, board, of } = useApp();
@@ -29,9 +32,9 @@ export function Inbox() {
 }
 
 function Stream({ id, view, own }) {
-  const { of, accounts, byId, rest, go, may, drop, keys } = useApp();
+  const { of, accounts, byId, rest, go, may, drop, keys, me, people } = useApp();
   const sources = of('inbox'), wide = !useScreen('(max-width: 980px)');
-  const [f, setF] = useKept(`inbox:${id}`, own ? { accounts: own.accounts, kinds: own.kinds, tags: own.tags, all: own.done } : NONE);
+  const [f, setF] = useKept(`inbox:${id}`, own ? { ...NONE, ...filtersOf(own) } : NONE);
   const [hide, setHide] = useSaved('orbit:hide', true);
   const [old, setOld] = useSaved('orbit:oldest', false);
   const [panes, setPanes] = useSaved('orbit:panes', true);
@@ -44,7 +47,7 @@ function Stream({ id, view, own }) {
   const { rows, loading, refresh } = useMany(live.inbox(sources.filter((a) => !f.accounts.length || f.accounts.includes(a.id))));
   const every = rows.flatMap((r) => r.data?.items || []);
   const hides = own ? !f.all : !view.whole && hide;
-  const list = every.filter((m) => view.ok(m) && !(hides && m.done) && (!f.kinds.length || f.kinds.includes(m.kind)) && (!f.tags.length || m.tags.some((t) => f.tags.includes(t))))
+  const list = every.filter((m) => view.ok(m, me) && !(hides && m.done) && givenTo(m, f.people, people) && (!f.kinds.length || f.kinds.includes(m.kind)) && (!f.tags.length || m.tags.some((t) => f.tags.includes(t))))
     .sort((a, b) => (old ? 1 : -1) * (new Date(a.at) - new Date(b.at)));
   const stamp = rows.map((r) => r.data?.fetchedAt).filter(Boolean).sort()[0];
   const split = wide && panes, wanted = rest[1];
@@ -81,16 +84,16 @@ function Stream({ id, view, own }) {
   }, [keys]);
 
   const set = (patch) => setF({ ...f, ...patch });
-  const filtered = f.accounts.length || f.kinds.length || f.tags.length;
-  const moved = own && ['accounts', 'kinds', 'tags'].some((k) => f[k].join() !== own[k].join()) || (own && Boolean(f.all) !== own.done);
+  const filtered = f.accounts.length || f.kinds.length || f.tags.length || f.people.length;
+  const kept = own && filtersOf(own), moved = own && (['accounts', 'kinds', 'tags', 'people'].some((k) => f[k].join() !== kept[k].join()) || Boolean(f.all) !== kept.all);
   const bar = html`<${AccountFilter} accounts=${sources} value=${f.accounts} onChange=${(v) => set({ accounts: v })}/>
     ${(id === 'all' || own || view.whole) && html`<${Choose} label="Είδος" options=${KINDS} value=${f.kinds} onChange=${(kinds) => set({ kinds })}/>`}
-    <${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/>${!own && html`<${Reset} on=${filtered} onClick=${() => setF(NONE)}/>`}
+    ${id !== 'mine' && html`<${PeopleFilter} value=${f.people} onChange=${(v) => set({ people: v })}/>`}<${TagFilter} value=${f.tags} onChange=${(tags) => set({ tags })}/>${!own && html`<${Reset} on=${filtered} onClick=${() => setF(NONE)}/>`}
     ${may('needs') && (own ? moved && html`<${Btn} kind="slim main" onClick=${() => setEdit({ ...own, ...f, done: Boolean(f.all) })}>Αποθήκευση αλλαγών<//>` : html`<${Btn} kind="quiet slim" i="plus" onClick=${() => setEdit({ ...NONE, ...f, name: '', kinds: f.kinds.length ? f.kinds : id === 'comments' ? ['comment'] : id === 'mentions' ? ['mention'] : [], done: !hides })}>Νέα προβολή<//>`)}
     <span class="grow"></span>
     ${!view.whole && html`<${Switch} on=${hides} onChange=${(v) => (own ? set({ all: !v }) : setHide(v))}>Κρύψε τα ολοκληρωμένα<//>`}
     <select class="input slimsel" aria-label="Σειρά" value=${old ? 'old' : 'new'} onChange=${(e) => setOld(e.target.value === 'old')}><option value="new">Νεότερα πρώτα</option><option value="old">Παλιότερα πρώτα</option></select>`;
-  const thread = item && html`<${Thread} key=${keyOf(item)} m=${item} account=${byId(item.account)} focus=${wide && Boolean(wanted) && !byKeys.current} onMark=${(done) => finish(item, done)} onSent=${() => { if (!wanted) setHere(item.id); }} onBack=${() => show(null)}/>`;
+  const thread = item && html`<${Thread} key=${keyOf(item)} m=${item} account=${byId(item.account)} focus=${wide && Boolean(wanted) && !byKeys.current} onMark=${(done) => finish(item, done)} onGone=${() => show(split ? beside(item) : null)} onSent=${() => { if (!wanted) setHere(item.id); }} onBack=${() => show(null)}/>`;
 
   return html`<${Head} title=${view.name} bar=${bar}><${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/>
       <${Menu} slim label="Επιλογές για το inbox">
@@ -106,21 +109,21 @@ function Stream({ id, view, own }) {
           <ul class=${`list ${ticks ? 'ticks' : ''}`} aria-label="Μηνύματα">${list.map((m) => html`<${Row} key=${keyOf(m)} m=${m} on=${item && keyOf(m) === keyOf(item)} picked=${picked.has(keyOf(m))} onPick=${() => setPicked(flip(picked, m))} onOpen=${() => show(m)} onDone=${(done) => finish(m, done)}/>`)}
             ${!list.length && html`<li class="muted small" style="padding:18px">Δεν έμεινε άλλο ανοιχτό.</li>`}</ul>
           ${split ? thread || html`<div class="read blank"><p class="muted">Διάλεξε ένα μήνυμα από τη λίστα.</p></div>` : wide ? item && html`<${Dialog} class="drawer talk" label="Συνομιλία" onClose=${() => show(null)}>${thread}<//>` : thread}</div>`}</div>
-    ${edit && html`<${ViewWindow} view=${edit} accounts=${sources} onClose=${() => setEdit(null)} onKept=${(v) => { if (!own) go(`inbox/view-${v.id}`); else setF({ accounts: v.accounts, kinds: v.kinds, tags: v.tags, all: v.done }); }}/>`}`;
+    ${edit && html`<${ViewWindow} view=${edit} accounts=${sources} onClose=${() => setEdit(null)} onKept=${(v) => { if (!own) go(`inbox/view-${v.id}`); else setF(filtersOf(v)); }}/>`}`;
 }
 
 function Row({ m, on, picked, onPick, onOpen, onDone }) {
-  const { may, byId } = useApp();
+  const { may, byId, nameOf } = useApp();
   return html`<li class=${`msg ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}>
     <span class="face">${may('needs') && html`<${Tick} name=${m.author.name} on=${picked} onChange=${onPick}/>`}<${Bubble} a=${{ ...m.author, network: m.network }} s=${40}/></span>
     <div class="what"><button type="button" class="opener" aria-current=${on ? 'true' : undefined} onClick=${onOpen}>
         <span class="meta"><b class="clip">${m.author.name}</b><time datetime=${m.at}>${ago(m.at)}</time></span><span class="clamp2">${m.text || 'Χωρίς κείμενο'}</span>
         <span class="small muted clip">${kindName(m)} στο ${netName(m.network)}, ${byId(m.account)?.handle || byId(m.account)?.name}${m.replies?.length ? `, ${count(m.replies.length, 'απάντηση', 'απαντήσεις')}` : ''}</span></button>
-      ${(m.tags.length > 0 || m.saved || m.done) && html`<span class="row wrap signs">${m.done && html`<span class="sign"><${Icon} i="ok" s=${15}/>Ολοκληρωμένο</span>`}${m.saved && html`<span class="sign"><${Icon} i="marked" s=${15}/>Αποθηκευμένο</span>`}<${Tags} ids=${m.tags}/></span>`}</div>
+      ${(m.tags.length > 0 || m.saved || m.done || m.task || m.hidden) && html`<span class="row wrap signs">${m.task && html`<span class="sign"><${Icon} i="person" s=${15}/>${nameOf(m.task.to)}</span>`}${m.hidden && html`<span class="sign"><${Icon} i="hide" s=${15}/>Κρυμμένο</span>`}${m.done && html`<span class="sign"><${Icon} i="ok" s=${15}/>Ολοκληρωμένο</span>`}${m.saved && html`<span class="sign"><${Icon} i="marked" s=${15}/>Αποθηκευμένο</span>`}<${Tags} ids=${m.tags}/></span>`}</div>
     <div class="quick">${m.canReply !== false && may('full') && html`<button type="button" class="ibtn slim" aria-label="Απάντηση" title="Απάντηση" onClick=${onOpen}><${Icon} i="reply" s=${19}/></button>`}<${MarkButtons} kind="inbox" x=${m} onDone=${onDone}/></div></li>`;
 }
 
-function Thread({ m, account, focus, onMark, onSent, onBack }) {
+function Thread({ m, account, focus, onMark, onGone, onSent, onBack }) {
   const { may } = useApp();
   const [text, setText] = useKept(`answer:${keyOf(m)}`, ''); // half-written answers wait while another message is open
   const box = useRef(null), end = useRef(null);
@@ -140,9 +143,9 @@ function Thread({ m, account, focus, onMark, onSent, onBack }) {
       <${Bubble} a=${{ ...m.author, network: m.network }} s=${40}/><div class="grow"><b class="clip" style="display:block">${m.author.name}</b><span class="small muted clip" style="display:block">${kindName(m)} προς ${to}, ${when(m.at)}</span></div>
       ${m.url && html`<a class="ibtn slim" href=${m.url} target="_blank" rel="noopener noreferrer" aria-label=${`Άνοιγμα στο ${netName(m.network)}`} title=${`Άνοιγμα στο ${netName(m.network)}`}><${Icon} i="out" s=${19}/></a>`}<${MarkButtons} kind="inbox" x=${m} onDone=${onMark}/></header>
     <div class="thread">
-      ${m.tags.length > 0 && html`<${Tags} ids=${m.tags}/>`}
+      <${Task} x=${m}/>${m.tags.length > 0 && html`<${Tags} ids=${m.tags}/>`}
       ${m.parent && html`<${Ctx} class="ctx" ...${m.parent.url ? { href: m.parent.url, target: '_blank', rel: 'noopener noreferrer' } : {}}><${Thumb} m=${m.parent.media}/><span class="clamp2"><span class="muted">Στην ανάρτηση: </span>${m.parent.text || 'χωρίς κείμενο'}</span><//>`}
-      <div class="say"><${Bubble} a=${m.author} s=${36}/><div><div class="bubble pre">${m.text || 'Χωρίς κείμενο'}</div>${m.media?.length > 0 && html`<div style="margin-top:8px;width:160px"><${Thumb} m=${m.media[0]}/></div>`}</div></div>
+      <div class="say"><${Bubble} a=${m.author} s=${36}/><div><div class="bubble pre">${m.text || 'Χωρίς κείμενο'}</div>${m.media?.length > 0 && html`<div style="margin-top:8px;width:160px"><${Thumb} m=${m.media[0]}/></div>`}<${Acts} m=${m} onGone=${onGone}/></div></div>
       ${(m.replies || []).map((r) => html`<div key=${r.id} class=${`say ${r.mine ? 'mine' : ''}`}><${Bubble} a=${r.mine ? { ...account, network: undefined } : r.author} s=${r.mine ? 28 : 36}/>
         <div><div class="bubble pre">${r.text}</div><span class="small muted">${r.mine ? account?.name : r.author?.name}, ${ago(r.at)}</span></div></div>`)}
       <span ref=${end}></span>
@@ -153,6 +156,24 @@ function Thread({ m, account, focus, onMark, onSent, onBack }) {
         <textarea ref=${box} class="input" aria-label="Απάντηση" placeholder=${`Απάντησε ως ${to}`} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim()) { e.preventDefault(); reply(); } else if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); } }}></textarea>
         <div class="row wrap"><${EmojiPick} onPick=${insert}/><${Ready} onPick=${insert} text=${text}/><span class="small muted grow">Δημόσια απάντηση στο ${netName(m.network)}</span><button type="submit" class="btn main" disabled=${busy || !text.trim()}>${busy ? 'Στέλνεται…' : 'Απάντηση'}</button></div></form>`}
   </section>`;
+}
+
+/** What the network lets the account do with somebody else's comment. */
+function Acts({ m, onGone }) {
+  const { may } = useApp(), net = netName(m.network);
+  const [act, busy] = useAction(async (what, on) => {
+    if (what === 'delete' && !(await ask({ title: 'Διαγραφή του σχολίου;', text: `Σβήνεται και από το ${net}, για όλους, και δεν γυρίζει πίσω.`, options: [[false, 'Άκυρο'], [true, 'Διαγραφή', 'danger']] }))) return;
+    await post('/live/act', { account: m.account, id: m.id, act: what, on });
+    if (what === 'delete') onGone();
+    amend('/live/inbox', (d) => ({ ...d, items: what === 'delete' ? d.items.filter((x) => keyOf(x) !== keyOf(m)) : d.items.map((x) => (keyOf(x) === keyOf(m) ? { ...x, [what === 'like' ? 'liked' : 'hidden']: on } : x)) }));
+    if (what !== 'like') toast(what === 'delete' ? 'Το σχόλιο διαγράφηκε.' : on ? `Το σχόλιο δεν φαίνεται πια στο ${net}.` : `Το σχόλιο φαίνεται ξανά στο ${net}.`);
+  });
+  if (!m.acts?.length || !may('full')) return null;
+  return html`<div class="row wrap acts2" role="group" aria-label="Ενέργειες για το σχόλιο">
+    ${m.acts.includes('like') && html`<button type="button" class="btn quiet slim" disabled=${busy} aria-pressed=${String(m.liked)} onClick=${() => act('like', !m.liked)}><${Icon} i="like" s=${17}/>Μου αρέσει</button>`}
+    ${m.acts.includes('hide') && html`<button type="button" class="btn quiet slim" disabled=${busy} onClick=${() => act('hide', !m.hidden)}><${Icon} i=${m.hidden ? 'eye' : 'hide'} s=${17}/>${m.hidden ? 'Εμφάνιση' : 'Απόκρυψη'}</button>`}
+    ${m.acts.includes('delete') && html`<button type="button" class="btn quiet slim" disabled=${busy} onClick=${() => act('delete')}><${Icon} i="trash" s=${17}/>Διαγραφή</button>`}
+    ${m.hidden && html`<span class="small muted">Το έχεις κρύψει από το κοινό.</span>`}</div>`;
 }
 
 /** Answers written once and used again. They land in the box, where they can still be changed. */
@@ -176,8 +197,8 @@ function ViewWindow({ view, accounts, onClose, onKept }) {
   const { keep } = useApp();
   const [v, setV] = useState(view);
   return html`<${FormWindow} title=${view.id ? 'Αλλαγή προβολής' : 'Νέα προβολή'} text="Μια προβολή θυμάται τα φίλτρα και μένει στο μενού, για όλη την ομάδα." ready=${Boolean(v.name.trim())} onClose=${onClose}
-      save=${async () => onKept(await keep('views', view.id, { name: v.name.trim(), accounts: v.accounts, kinds: v.kinds, tags: v.tags, done: Boolean(v.done) }))}>
+      save=${async () => onKept(await keep('views', view.id, { name: v.name.trim(), accounts: v.accounts, kinds: v.kinds, tags: v.tags, people: v.people, done: Boolean(v.done) }))}>
     <label class="field"><span>Όνομα</span><input class="input" maxlength="60" autofocus value=${v.name} onInput=${(e) => setV({ ...v, name: e.target.value })}/></label>
-    <div class="row wrap"><${AccountFilter} accounts=${accounts} value=${v.accounts} onChange=${(x) => setV({ ...v, accounts: x })}/><${Choose} label="Είδος" options=${KINDS} value=${v.kinds} onChange=${(kinds) => setV({ ...v, kinds })}/><${TagFilter} value=${v.tags} onChange=${(tags) => setV({ ...v, tags })}/></div>
+    <div class="row wrap"><${AccountFilter} accounts=${accounts} value=${v.accounts} onChange=${(x) => setV({ ...v, accounts: x })}/><${Choose} label="Είδος" options=${KINDS} value=${v.kinds} onChange=${(kinds) => setV({ ...v, kinds })}/><${PeopleFilter} value=${v.people} onChange=${(people) => setV({ ...v, people })}/><${TagFilter} value=${v.tags} onChange=${(tags) => setV({ ...v, tags })}/></div>
     <${Switch} on=${v.done} onChange=${(done) => setV({ ...v, done })}>Και τα ολοκληρωμένα<//><//>`;
 }

@@ -89,7 +89,7 @@ async function feed(ctx) {
 
 async function inbox(ctx) {
   const who = 'from{id,name,picture{url}}';
-  const fields = `id,message,permalink_url,full_picture,comments.order(reverse_chronological).limit(25){id,message,created_time,permalink_url,can_comment,attachment{media,type},${who},comments.order(chronological).limit(15){id,message,created_time,${who}}}`;
+  const fields = `id,message,permalink_url,full_picture,comments.order(reverse_chronological).limit(25){id,message,created_time,permalink_url,can_comment,can_like,can_hide,can_remove,user_likes,is_hidden,attachment{media,type},${who},comments.order(chronological).limit(15){id,message,created_time,${who}}}`;
   const ask = (limit) => graph(ctx, `/${id(ctx)}/published_posts`, { query: { limit, fields } });
   // A busy page can be more than Facebook sends at once.
   const r = await ask(20).catch((e) => { if (e.code !== 1) throw e; return ask(6); });
@@ -99,10 +99,13 @@ async function inbox(ctx) {
     parent: { text: p.message || '', url: p.permalink_url, media: p.full_picture ? { type: 'image', thumb: p.full_picture } : null },
     replies: (c.comments?.data || []).map((x) => ({ id: x.id, text: x.message || '', at: iso(x.created_time), mine: x.from?.id === id(ctx), author: person(x.from) })),
     canReply: c.can_comment !== false, ...(c.can_comment === false && { noReply: 'Το Facebook δεν επιτρέπει απάντηση σε αυτό το σχόλιο.' }),
+    acts: [c.can_like !== false && 'like', c.can_hide && 'hide', c.can_remove && 'delete'].filter(Boolean), liked: Boolean(c.user_likes), hidden: Boolean(c.is_hidden),
   })));
 }
 
 const reply = async (ctx, { target, text }) => ({ id: (await graph(ctx, `/${target}/comments`, { method: 'POST', form: { message: text } })).id });
+const act = (ctx, { target, act: what, on }) => (what === 'delete' ? graph(ctx, `/${target}`, { method: 'DELETE' })
+  : what === 'like' ? graph(ctx, `/${target}/likes`, { method: on ? 'POST' : 'DELETE' }) : graph(ctx, `/${target}`, { method: 'POST', form: { is_hidden: on } }));
 
 /** Facebook has recommendations, positive or negative. Old ones may also carry stars. */
 async function reviews(ctx) {
@@ -150,4 +153,4 @@ async function insights(ctx, { days }) {
   };
 }
 
-export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, comment, feed, inbox, reply, reviews, answer, unanswer, insights };
+export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, comment, feed, inbox, reply, act, reviews, answer, unanswer, insights };

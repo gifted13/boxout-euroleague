@@ -15,13 +15,13 @@ export const meta = {
     db = {
       posts: [
         { id: `${PAGE}_901`, message: 'Το συνεργείο μένει ανοιχτό και το Σάββατο, 10:00 με 15:00.', created_time: day(3), image: 'workshop', views: 1904, reactions: 62, shares: 5,
-          comments: [{ id: '901_1', message: 'Η βάση στην Καλαμαριά είναι άδεια εδώ και δύο μέρες. Θα φέρετε ποδήλατα;', created_time: ago(2).toISOString(), from: from('u1', 'Στέλιος Μάνος'), can_comment: true, replies: [] },
+          comments: [{ id: '901_1', message: 'Η βάση στην Καλαμαριά είναι άδεια εδώ και δύο μέρες. Θα φέρετε ποδήλατα;', created_time: ago(2).toISOString(), from: from('u1', 'Στέλιος Μάνος'), can_comment: true, can_like: true, can_hide: true, can_remove: true, user_likes: false, is_hidden: false, replies: [] },
             { id: '901_2', message: 'Ευχαριστούμε όλους που ήρθατε!', created_time: ago(20).toISOString(), from: from(PAGE, 'Πεταλιά'), can_comment: true, replies: [] }] },
         { id: `${PAGE}_902`, message: 'Ηλιοβασίλεμα από τη σέλα. Ποια είναι η δική σου ώρα;', created_time: day(6), image: 'promenade', views: 3120, reactions: 184, shares: 17, comments: [] },
       ],
       ratings: [{ created_time: ago(50).toISOString(), recommendation_type: 'positive', has_rating: false, has_review: true, review_text: 'Μου έφτιαξαν το φρένο επιτόπου.', reviewer: from('u2', 'Βάσω Τερζή'), open_graph_story: { id: '555001' } }],
       ig: [{ id: '1801', caption: 'Βρέχει; Τα λάστιχα με τακάκια βροχής είναι στη βάση της Αριστοτέλους.', media_type: 'IMAGE', image: 'rain', timestamp: day(5), like_count: 205, views: 3904, reach: 2877, saved: 33, shares: 12,
-        comments: [{ id: '1801_1', text: 'Τα κράνη τα απολυμαίνετε;', timestamp: ago(4).toISOString(), username: 'elena.kom', from: { id: 'g1', username: 'elena.kom' }, replies: [] }] }],
+        comments: [{ id: '1801_1', text: 'Τα κράνη τα απολυμαίνετε;', timestamp: ago(4).toISOString(), username: 'elena.kom', hidden: false, from: { id: 'g1', username: 'elena.kom' }, replies: [] }] }],
       boxes: {}, photos: {}, videos: {}, replies: {}, dead: false, days: 80,
     };
     this.db = db;
@@ -140,6 +140,10 @@ export const meta = {
       if (!parent && !story && !under) return refuse('Unsupported post request. Object does not exist', 100, { error_subcode: 33 });
       return json({ id: made.id });
     }
+    const place = [...db.posts, ...db.ig].find((x) => x.comments.some((c) => c.id === id)), comment = place?.comments.find((c) => c.id === id);
+    if (comment && edge === 'likes') { comment.user_likes = method === 'POST'; return json({ success: true }); }
+    if (comment && method === 'DELETE') { place.comments = place.comments.filter((c) => c !== comment); return json({ success: true }); }
+    if (comment && method === 'POST') { if (body.is_hidden) comment.is_hidden = body.is_hidden === 'true'; else if (body.hide) comment.hidden = body.hide === 'true'; else return refuse('(#100) hide'); return json({ success: true }); }
     const said = db.ratings.flatMap((r) => (r.open_graph_story.comments?.data || []).map((c) => [r, c])).find(([, c]) => c.id === id);
     if (said && method === 'DELETE') { said[0].open_graph_story.comments.data = said[0].open_graph_story.comments.data.filter((c) => c !== said[1]); return json({ success: true }); }
     if (said && method === 'POST') { said[1].message = body.message; return json({ success: true }); }
