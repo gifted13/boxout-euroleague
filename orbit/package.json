@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "demo": "node scripts/demo.mjs",
+    "owner-link": "node scripts/owner-link.mjs",
     "test": "node --test --test-concurrency=4 \"test/*.test.mjs\"",
     "e2e": "node --test --test-concurrency=4 \"test/e2e/*.test.mjs\""
   },

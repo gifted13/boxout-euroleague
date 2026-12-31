@@ -137,14 +137,20 @@ for (const size of Object.keys(SIZES)) {
     await page.getByRole('button', { name: 'Είσοδος ως μέλος της ομάδας' }).click();
     await page.getByLabel('Email').waitFor();
     await check('the door of a member');
-    await page.goto(`${o.origin}/#join-abc.def`);
+    const { member, link } = await o.me.call('POST', '/team', { name: 'Νέο μέλος', email: `${size}@petalia.example`, role: 'read' });
+    await page.goto(link);
     await page.reload();
     await page.getByLabel('Νέος κωδικός').fill('a long enough password');
     await page.getByLabel('Ξανά ο κωδικός').fill('another');
     await check('the door of somebody new');
     await page.getByLabel('Ξανά ο κωδικός').fill('a long enough password');
+    await o.me.call('DELETE', `/team/${member.id}`);
     await page.getByRole('button', { name: 'Μπες στο Orbit' }).click();
     await page.getByRole('alert').waitFor();
+    await page.goto(link);
+    await page.reload();
+    await page.getByText('Ο σύνδεσμος έχει ήδη χρησιμοποιηθεί ή έληξε.').waitFor();
+    await check('the door after a used link');
     await page.close();
   });
 }

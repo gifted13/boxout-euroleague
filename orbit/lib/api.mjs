@@ -3,11 +3,13 @@
 import { Problem } from './problem.mjs';
 import { originOf } from './env.mjs';
 import { internalHeaders, issue, login as signIn, renew, requireOwnPage, requireRole, requireSession, signedOut } from './auth.mjs';
+import { ready } from './ready.mjs';
 import * as accounts from './accounts.mjs';
 import * as boards from './board.mjs';
 import * as connect from './connect.mjs';
 import * as live from './live.mjs';
 import * as media from './media.mjs';
+import * as owner from './owner.mjs';
 import * as posts from './posts.mjs';
 import * as team from './team.mjs';
 import { can } from '../public/js/shared/board.js';
@@ -16,13 +18,14 @@ import { saveSettings, settings } from './pages.mjs';
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data ?? {}), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } });
 
 function failure(e) {
-  if (e instanceof Problem) return json({ error: e.message, ...(e.reconnect && { reconnect: true }) }, e.status);
+  if (e instanceof Problem) return json({ error: e.message, ...(e.reconnect && { reconnect: true }), ...(e.first && { first: true }) }, e.status);
   console.error(e);
   return json({ error: 'Κάτι πήγε στραβά στο Orbit. Δοκίμασε ξανά.' }, 500);
 }
 
 /** Starts the worker. If this call is lost, the clock starts it within five minutes. */
 export async function wake(req, job) {
+  await ready();
   const body = JSON.stringify(job);
   await fetch(`${originOf(req)}/.netlify/functions/worker-background`, { method: 'POST', headers: internalHeaders(body), body, signal: AbortSignal.timeout(8000) })
     .then((r) => { if (r.status !== 202 && !r.ok) console.warn('worker', r.status); }, (e) => console.warn('worker', e.name));
@@ -33,7 +36,7 @@ const state = async (req, me) => {
   const [list, apps, s, board, people] = await Promise.all([accounts.all(), accounts.appList(), settings(), boards.board(), team.members()]);
   const mine = can(me, 'owner');
   return {
-    origin: originOf(req), me: { id: me.id, name: me.name, role: me.role }, settings: mine ? s : { owner: s.owner }, accounts: list.map(accounts.view), board,
+    origin: originOf(req), me: { id: me.id, name: me.name, role: me.role, ...(me.fixed && { fixed: true }) }, settings: mine ? s : { owner: s.owner }, accounts: list.map(accounts.view), board,
     apps: mine ? apps : Object.fromEntries(Object.entries(apps).map(([a, { ready }]) => [a, { ready }])),
     team: people.map(team.view).map((m) => (mine ? m : { id: m.id, name: m.name, role: m.role })),
   };
@@ -46,10 +49,7 @@ const ROUTES = {
   'read GET counts': () => posts.counts(),
   'owner PUT settings': ({ body }) => saveSettings(body),
   'owner PUT apps/:app': ({ app, body }) => accounts.saveApp(app, body),
-  'read PUT password': async ({ me, body }) => {
-    if (me.role === 'owner') throw new Problem('Ο δικός σου κωδικός αλλάζει στο Netlify, στο APP_PASSWORD.', 422);
-    return json({}, 200, { 'set-cookie': issue(await team.setPassword(me.id, body.old, body.password)) });
-  },
+  'read PUT password': async ({ me, body }) => json({}, 200, { 'set-cookie': issue(await (me.role === 'owner' ? owner.setPassword(body.old, body.password) : team.setPassword(me.id, body.old, body.password))) }),
 
   'owner POST team': async ({ req, body }) => { const { member, token } = await team.add(body); return { member, link: `${originOf(req)}/#join-${token}` }; },
   'owner POST team/:id/invite': async ({ req, id }) => ({ link: `${originOf(req)}/#join-${(await team.invite(id)).token}` }),
@@ -112,6 +112,7 @@ function match(method, path) {
 export async function api(req) {
   const url = new URL(req.url);
   try {
+    await ready();
     const path = url.pathname.replace(/^\/api\/|\/+$/g, '').split('/').map((p) => { try { return decodeURIComponent(p); } catch { return ''; } });
     const { method } = req;
 
@@ -140,6 +141,8 @@ export async function api(req) {
 export async function login(req) {
   try {
     if (req.method !== 'POST') throw new Problem('Δεν υπάρχει αυτή η διεύθυνση.', 404);
-    return json({}, 200, { 'set-cookie': await signIn(req) });
+    await ready();
+    const { cookie, ...data } = await signIn(req);
+    return json(data, 200, cookie ? { 'set-cookie': cookie } : {});
   } catch (e) { return failure(e); }
 }

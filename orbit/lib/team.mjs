@@ -1,21 +1,17 @@
-// The people who work in Orbit. The owner signs in with APP_PASSWORD and is not
-// in this list. Everybody else gets a link, chooses a password of their own,
-// and signs in with their email. Orbit sends no email: the owner passes the
-// link on.
+// The people who work in Orbit. The owner is not in this list (owner.mjs).
+// Everybody else gets a link, chooses a password of their own, and signs in
+// with their email. Orbit sends no email: the owner passes the link on.
 
-import { createHash, randomBytes, scrypt } from 'node:crypto';
-import { promisify } from 'node:util';
+import { createHash, randomBytes } from 'node:crypto';
 import { ROLES } from '../public/js/shared/board.js';
 import { Problem } from './problem.mjs';
 import { newId, same } from './crypto.mjs';
 import { get, update } from './store.mjs';
+import { matches, secured } from './password.mjs';
 
 const KEY = 'team', MAX = 50;
 const INVITE = 7 * 864e5;
-const stretch = promisify(scrypt);
-const COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-const hash = async (password, salt = randomBytes(16).toString('base64url')) => `${salt}.${(await stretch(password.normalize('NFC'), salt, 32, COST)).toString('base64url')}`;
 
 export const members = async () => (await get(KEY))?.items || [];
 export const member = async (id) => (await members()).find((m) => m.id === id) || null;
@@ -54,34 +50,26 @@ export async function invite(id) {
 export const setRole = (id, role) => { roleOf(role); return change(id, (m) => ({ ...m, role })); };
 export const drop = (id) => update(KEY, (d) => (d?.items?.some((m) => m.id === id) ? { ...d, items: d.items.filter((m) => m.id !== id) } : undefined));
 
-const strong = (password) => {
-  if (typeof password !== 'string' || password.length < 12) throw new Problem('Ο κωδικός θέλει τουλάχιστον 12 χαρακτήρες.', 422);
-  if (password.length > 200) throw new Problem('Ο κωδικός είναι πολύ μεγάλος.', 422);
-  return password;
-};
-/** A new mark in the member's record ends every session that began with the old password. */
-const secured = async (password) => ({ hash: await hash(strong(password)), stamp: newId(6), invite: undefined });
+const half = (token) => { const [id, secret = ''] = String(token).split('.'); return { id, secret }; };
+const opens = (m, secret) => Boolean(m?.invite && m.invite.until > Date.now() && same(sha(secret), m.invite.hash));
+export const invited = async (token) => { const { id, secret } = half(token); return opens(await member(id), secret); };
 
 export async function join(token, password) {
-  const [id, secret] = String(token).split('.');
-  const old = () => new Problem('Ο σύνδεσμος έληξε ή έχει χρησιμοποιηθεί. Ζήτησε καινούργιο.', 403);
-  const valid = (m) => m?.invite && m.invite.until > Date.now() && same(sha(secret || ''), m.invite.hash);
-  if (!valid(await member(id))) throw old();
+  const { id, secret } = half(token), old = () => new Problem('Ο σύνδεσμος έληξε ή έχει χρησιμοποιηθεί. Ζήτησε καινούργιο.', 403);
+  if (!await invited(token)) throw old();
   const next = await secured(password);
-  await change(id, (m) => { if (!valid(m)) throw old(); return { ...m, ...next }; });
+  await change(id, (m) => { if (!opens(m, secret)) throw old(); return { ...m, ...next, invite: undefined }; });
   return member(id);
 }
 /** The member, or null. A wrong email takes as long as a wrong password. */
 export async function enter(email, password) {
   const m = (await members()).find((x) => x.email === clean(email, 200).toLowerCase() && x.hash);
-  const kept = m?.hash || 'none.none';
-  const given = await hash(String(password).slice(0, 200), kept.split('.')[0]);
-  return m && same(given, kept) ? m : null;
+  return await matches(password, m?.hash) ? m : null;
 }
 export async function setPassword(id, old, password) {
   const m = await member(id);
   if (!m || !await enter(m.email, old)) throw new Problem('Ο τωρινός κωδικός δεν είναι σωστός.', 422);
   const next = await secured(password);
-  await change(id, (x) => ({ ...x, ...next }));
+  await change(id, (x) => ({ ...x, ...next, invite: undefined }));
   return member(id);
 }

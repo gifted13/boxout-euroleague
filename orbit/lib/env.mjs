@@ -2,16 +2,16 @@ import { Problem } from './problem.mjs';
 
 export const env = (name) => globalThis.Netlify?.env?.get?.(name) ?? process.env[name];
 
-/** The only two settings that live in Netlify. Everything else is set inside Orbit. */
-export function secrets() {
-  const password = env('APP_PASSWORD') || '';
-  const secret = env('APP_SECRET') || '';
-  const missing = [];
-  if (password.length < 12) missing.push('APP_PASSWORD με τουλάχιστον 12 χαρακτήρες');
-  if (secret.length < 32) missing.push('APP_SECRET με τουλάχιστον 32 χαρακτήρες');
-  if (missing.length) throw new Problem(`Λείπει από το Netlify: ${missing.join(' και ')}. Πρόσθεσέ το στα Environment variables και κάνε νέο deploy.`, 503);
-  return { password, secret };
-}
+/* Nothing has to be set in Netlify. Without APP_PASSWORD the owner picks a
+   password inside Orbit, and without APP_SECRET Orbit makes its own. One that
+   is there has to be long enough. */
+const given = (name, least) => {
+  const value = env(name) || '';
+  if (value && value.length < least) throw new Problem(`Το ${name} στο Netlify θέλει τουλάχιστον ${least} χαρακτήρες. Άλλαξέ το στα Environment variables και κάνε νέο deploy.`, 503);
+  return value;
+};
+export const givenPassword = () => given('APP_PASSWORD', 12);
+export const givenSecret = () => given('APP_SECRET', 32);
 
 /** The one public address, as every platform knows it. */
 export const originOf = (req) => (env('URL') || new URL(req.url).origin).replace(/\/+$/, '');

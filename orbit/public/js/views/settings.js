@@ -35,18 +35,19 @@ export function Settings() {
 function Me() {
   const { me, state, reload } = useApp();
   const [name, setName] = useState(me.name || '');
-  const [p, setP] = useState({ old: '', password: '' });
   const [save, busy] = useAction(async () => { await put('/settings', { owner: name }); toast('Αποθηκεύτηκε.'); await reload(); });
-  const [change, changing] = useAction(async () => { await put('/password', p); setP({ old: '', password: '' }); toast('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.'); });
   const owner = me.role === 'owner';
-  return html`<div class="stack narrow"><div class="row" style="gap:16px"><${Bubble} a=${{ name: meName(me) }} s=${64} badge=${false}/><div><h3 style="font-size:19px">${meName(me)}</h3><p class="muted">${ROLES[me.role].name}${state.settings.name ? `, ${state.settings.name}` : ''}</p></div></div>
-    ${owner ? html`<form class="stack" onSubmit=${(e) => { e.preventDefault(); save(); }}><label class="field"><span>Το όνομά σου</span><input class="input" maxlength="60" autocomplete="name" value=${name} onInput=${(e) => setName(e.target.value)}/><span class="small muted" style="font-weight:400">Το βλέπει μόνο η ομάδα σου, στις εγκρίσεις και στις σημειώσεις.</span></label><div><button type="submit" class="btn main" disabled=${busy || name === me.name}>Αποθήκευση</button></div></form>
-        <section class="stack block"><h3>Κωδικός</h3><p class="muted">Αλλάζει στο Netlify, στα Environment variables, στη μεταβλητή <b>APP_PASSWORD</b>. Με την αλλαγή αποσυνδέονται όλες οι συσκευές.</p></section>`
-      : html`<p class="muted">${ROLES[me.role].about} Τα δικαιώματα τα αλλάζει ο ιδιοκτήτης.</p>
-        <form class="stack block" onSubmit=${(e) => { e.preventDefault(); if (p.password.length >= 12) change(); }}><h3>Κωδικός</h3>
-          <label class="field"><span>Τωρινός κωδικός</span><input class="input" type="password" autocomplete="current-password" required value=${p.old} onInput=${(e) => setP({ ...p, old: e.target.value })}/></label>
-          <label class="field"><span>Νέος κωδικός</span><input class="input" type="password" autocomplete="new-password" minlength="12" required value=${p.password} onInput=${(e) => setP({ ...p, password: e.target.value })}/><span class="small muted" style="font-weight:400">Τουλάχιστον 12 χαρακτήρες.</span></label>
-          <div><button type="submit" class="btn main" disabled=${changing || !p.old || p.password.length < 12}>Αλλαγή κωδικού</button></div></form>`}</div>`;
+  return html`<div class="stack narrow"><div class="row" style="gap:16px"><${Bubble} a=${{ name: meName(me) }} s=${64} badge=${false}/><div><h3 style="font-size:19px">${meName(me)}</h3><p class="muted">${[me.name && ROLES[me.role].name, state.settings.name].filter(Boolean).join(', ')}</p></div></div>
+    ${owner ? html`<form class="stack" onSubmit=${(e) => { e.preventDefault(); save(); }}><label class="field"><span>Το όνομά σου</span><input class="input" maxlength="60" autocomplete="name" value=${name} onInput=${(e) => setName(e.target.value)}/><span class="small muted" style="font-weight:400">Το βλέπει μόνο η ομάδα σου, στις εγκρίσεις και στις σημειώσεις.</span></label><div><button type="submit" class="btn main" disabled=${busy || name === me.name}>Αποθήκευση</button></div></form>` : html`<p class="muted">${ROLES[me.role].about} Τα δικαιώματα τα αλλάζει ο ιδιοκτήτης.</p>`}
+    ${me.fixed ? html`<section class="stack block"><h3>Κωδικός</h3><p class="muted">Αλλάζει στο Netlify, στα Environment variables, στη μεταβλητή <b>APP_PASSWORD</b>. Με την αλλαγή αποσυνδέονται όλες οι συσκευές σου.</p></section>` : html`<${Password}/>`}</div>`;
+}
+function Password() {
+  const [p, setP] = useState({ old: '', password: '' });
+  const [change, busy] = useAction(async () => { await put('/password', p); setP({ old: '', password: '' }); toast('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.'); });
+  return html`<form class="stack block" onSubmit=${(e) => { e.preventDefault(); if (p.password.length >= 12) change(); }}><h3>Κωδικός</h3>
+    <label class="field"><span>Τωρινός κωδικός</span><input class="input" type="password" autocomplete="current-password" required value=${p.old} onInput=${(e) => setP({ ...p, old: e.target.value })}/></label>
+    <label class="field"><span>Νέος κωδικός</span><input class="input" type="password" autocomplete="new-password" minlength="12" required value=${p.password} onInput=${(e) => setP({ ...p, password: e.target.value })}/><span class="small muted" style="font-weight:400">Τουλάχιστον 12 χαρακτήρες.</span></label>
+    <div><button type="submit" class="btn main" disabled=${busy || !p.old || p.password.length < 12}>Αλλαγή κωδικού</button></div></form>`;
 }
 
 /* ---------- the team ---------- */
@@ -176,6 +177,6 @@ function Data() {
   return html`<div class="stack narrow"><ul class="dots">
     <li>Τα κλειδιά και τις συνδέσεις, κρυπτογραφημένα.</li><li>Τις αναρτήσεις, τα πρόχειρα, την ουρά και τα αρχεία που ανεβάζεις εδώ, μαζί με τις εγκρίσεις και τις σημειώσεις τους.</li>
     <li>Τις ετικέτες, τις έτοιμες απαντήσεις, τις προβολές και τις σημειώσεις του ημερολογίου.</li><li>Ποια μηνύματα και ποιες κριτικές έχεις ολοκληρώσει, αποθηκεύσει, βάλει σε ετικέτα ή αναθέσει, ώσπου να αποσυνδεθεί ο λογαριασμός.</li>
-    <li>Από κάθε μέλος της ομάδας όνομα, email, δικαιώματα και ένα αποτύπωμα του κωδικού, όχι τον ίδιο τον κωδικό.</li></ul>
+    <li>Από κάθε μέλος της ομάδας όνομα, email και δικαιώματα. Από κάθε κωδικό ένα αποτύπωμα, όχι τον ίδιο τον κωδικό.</li></ul>
   <p class="muted">Σχόλια, κριτικές και αριθμοί έρχονται από τις πλατφόρμες όταν ανοίγεις την οθόνη. Μένουν λίγα λεπτά για να μη ρωτά συνέχεια τα ίδια, και μία ώρα για το X που χρεώνει. Το Orbit δεν υπολογίζει δικούς του δείκτες.</p></div>`;
 }

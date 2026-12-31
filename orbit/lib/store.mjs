@@ -10,6 +10,7 @@ const open = (name) => getStore({ name, consistency: 'strong' });
 export const docs = () => open('orbit');
 export const files = () => open('orbit-files');
 export const cache = () => open('orbit-cache');
+export const vault = () => open('orbit-secret'); // only ready.mjs looks in here
 
 /** { data, etag } or null */
 export async function read(key, store = docs()) {

@@ -17,7 +17,7 @@ import { Reviews } from './views/reviews.js';
 import { Reports } from './views/reports.js';
 import { Settings } from './views/settings.js';
 import { Guide, Pick } from './views/connect.js';
-import { Join, Login } from './views/login.js';
+import { Join, Login, forOwner, remember } from './views/login.js';
 
 const PAGES = { home: Home, inbox: Inbox, calendar: Calendar, queue: Queue, drafts: Posts, approval: Posts, rejected: Posts, failed: Posts, reviews: Reviews, reports: Reports, settings: Settings, guide: Guide, pick: Pick };
 const ALSO = { today: 'home', schedule: 'calendar', preferences: 'settings', connect: 'settings/accounts' };
@@ -124,6 +124,7 @@ function Root() {
   const [error, setError] = useState(null);
   const [out, setOut] = useState(false);
   const [invite, setInvite] = useState(() => readRoute().match(/^join-(.+)$/)?.[1]);
+  const [link, setLink] = useState(null); // 'open' or 'spent', once Orbit has looked at it
   const leave = () => { clearCache(); forget(); setState(null); setOut(true); };
   const load = useCallback(async () => {
     try {
@@ -133,10 +134,17 @@ function Root() {
       setState(s); setOut(false); setError(null);
     } catch (e) { if (e.status === 401) leave(); else setError(e); }
   }, []);
-  useEffect(() => { whenSignedOut(leave); if (!invite) load(); }, []);
-  if (invite) return html`<${Join} invite=${invite} onDone=${async () => { clearCache(); history.replaceState(null, '', '#home'); await load(); setInvite(null); }}/>`;
-  if (out) return html`<${Login} onDone=${load}/>`;
-  if (error && !state) return html`<${Empty} i="warn" title="Το Orbit δεν άνοιξε" action=${html`<${Btn} kind="main" onClick=${load}>Δοκίμασε ξανά<//>`}>${error.message}<//>`;
+  // A link opens once. From then on it is one more way to the front door.
+  const look = async () => {
+    const open = await post('/login', { invite, look: true }).then((r) => r.open, () => true);
+    if (open) { setLink('open'); return; }
+    remember(forOwner(invite)); history.replaceState(null, '', '#home');
+    await load(); setLink('spent'); setInvite(null);
+  };
+  useEffect(() => { whenSignedOut(leave); if (invite) look(); else load(); }, []);
+  if (invite && link === 'open') return html`<${Join} invite=${invite} onDone=${async () => { clearCache(); history.replaceState(null, '', '#home'); await load(); setInvite(null); }}/>`;
+  if (out && !invite) return html`<${Login} onDone=${load} spent=${link === 'spent'}/>`;
+  if (error && !state) return html`<${Empty} i=${error.data?.first ? 'key' : 'warn'} title=${error.data?.first ? 'Μένει η πρώτη είσοδος' : 'Το Orbit δεν άνοιξε'} action=${html`<${Btn} kind="main" onClick=${load}>Δοκίμασε ξανά<//>`}>${error.message}<//>`;
   if (!state) return html`<div style="padding:40px"><${Wait}/></div>`;
   return html`<${Shell} state=${state} patch=${(f) => setState((s) => ({ ...s, ...f(s) }))} reload=${load} leave=${leave}/>`;
 }

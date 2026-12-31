@@ -242,6 +242,7 @@ export async function backend(method, path, body) {
     counts: () => Object.fromEntries(Object.keys(LISTS).map((k) => [k, listed(k).length])),
     live: () => live(id, method, body, q), marks: () => marks(body), queues: () => queues(id, more === 'order', body), team: () => people(method, id, more, body), board: () => shared(method, id, more, body),
     settings: () => { Object.assign(state.settings, body); if (body.owner) me.name = body.owner; return {}; },
+    password: () => { throw new Error('Στο σχέδιο δεν υπάρχει είσοδος με κωδικό.'); },
     accounts: () => ({ health: 'ok' }), pending: () => ({ network: 'facebook', candidates: accounts.slice(0, 2) }),
     posts: () => {
       if (method === 'DELETE') { without(id); return {}; }

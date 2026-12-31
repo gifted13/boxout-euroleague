@@ -2,6 +2,7 @@
 
 import { originOf } from './env.mjs';
 import { fromInside } from './auth.mjs';
+import { ready } from './ready.mjs';
 import { create, docs, get, keys, remove } from './store.mjs';
 import { checkAll } from './accounts.mjs';
 import { PENDING } from './connect.mjs';
@@ -31,6 +32,7 @@ async function daily(today) {
 
 export async function worker(req) {
   const body = await req.text();
+  await ready();
   if (req.method !== 'POST' || !fromInside(req, body)) return new Response('Not found', { status: 404 });
   const job = JSON.parse(body);
   if (job.post) await run(job.post, originOf(req));

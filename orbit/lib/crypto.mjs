@@ -1,7 +1,16 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
-import { secrets } from './env.mjs';
+import { givenSecret } from './env.mjs';
 
-const derive = (use, salt = 'orbit') => Buffer.from(hkdfSync('sha256', secrets().secret, salt, use, 32));
+let own = '';
+/** The secret Orbit made for itself, for as long as Netlify has no APP_SECRET. See ready.mjs. */
+export const useSecret = (value) => { own = value; };
+export const hasSecret = () => Boolean(givenSecret() || own);
+function secret() {
+  if (!hasSecret()) throw new Error('ready() has to run first');
+  return givenSecret() || own;
+}
+
+const derive = (use) => Buffer.from(hkdfSync('sha256', secret(), 'orbit', use, 32));
 const sha = (text) => createHash('sha256').update(text).digest();
 
 export const newId = (bytes = 12) => randomBytes(bytes).toString('hex');
@@ -16,7 +25,7 @@ export function seal(value, place) {
   return `v1.${iv.toString('base64url')}.${body.toString('base64url')}`;
 }
 
-/** The value, or null when it was sealed with another APP_SECRET or tampered with. */
+/** The value, or null when it was sealed with another secret or tampered with. */
 export function unseal(text, place) {
   const [v, iv, body] = String(text || '').split('.');
   if (v !== 'v1' || !iv || !body) return null;
@@ -29,6 +38,5 @@ export function unseal(text, place) {
   } catch { return null; }
 }
 
-/** Sessions depend on the password too, so changing it signs every device out. */
-export const signSession = (text) => createHmac('sha256', derive('session', sha(secrets().password))).update(text).digest('base64url');
+export const signSession = (text) => createHmac('sha256', derive('session')).update(text).digest('base64url');
 export const signInternal = (text) => createHmac('sha256', derive('internal')).update(text).digest('base64url');
