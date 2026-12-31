@@ -73,6 +73,11 @@ export const textLimit = (network, accounts = []) => {
   return own.length ? Math.min(...own) : NETWORKS[network].text;
 };
 
+/** The longest first comment, on the networks where one can follow the post at once. */
+export const COMMENT = { facebook: 8000, instagram: 2200, linkedin: 1250 };
+/** Instagram has none on stories, and LinkedIn lets an application comment only as a company page. */
+export const takesComment = (account, options) => Boolean(COMMENT[account.network]) && !(account.network === 'instagram' && options?.instagram?.format === 'story') && !(account.network === 'linkedin' && account.kind !== 'organization');
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -88,6 +93,7 @@ export function checkPost(post, accounts, { now = Date.now(), publishing = true 
   const images = media.filter((m) => m.type === 'image');
 
   if (!chosen.length) add('error', null, 'Διάλεξε τουλάχιστον έναν λογαριασμό.');
+  else if (post.comment && !chosen.some((a) => takesComment(a, post.options))) add('warn', null, 'Κανένας από τους λογαριασμούς που διάλεξες δεν παίρνει πρώτο σχόλιο.');
   if (publishing && post.at && new Date(post.at).getTime() < now - STEP) add('error', null, 'Η ώρα που διάλεξες έχει περάσει.');
   if (media.some((m) => m.pending)) add('error', null, 'Περίμενε να ανέβουν τα αρχεία.');
 
@@ -98,12 +104,14 @@ export function checkPost(post, accounts, { now = Date.now(), publishing = true 
     const limit = textLimit(network, chosen);
     const len = textLength(network, text);
     const story = network === 'instagram' && opts.format === 'story';
+    const extra = post.comment && chosen.some((a) => a.network === network && takesComment(a, post.options)) ? textLength(network, post.comment) - COMMENT[network] : 0;
 
     if (!net.text) { add('error', network, `Το ${net.name} δεν δέχεται αναρτήσεις.`); continue; }
     if (!text && !media.length) { add('error', network, 'Γράψε κείμενο ή πρόσθεσε εικόνα ή βίντεο.'); continue; }
     if (net.needsText && !text) add('error', network, 'Χρειάζεται κείμενο.');
     if (net.needsMedia && !media.length) add('error', network, 'Χρειάζεται εικόνα ή βίντεο.');
     if (len > limit) add('error', network, `Το κείμενο ξεπερνά το όριο κατά ${plural(len - limit, 'χαρακτήρα', 'χαρακτήρες')}.`);
+    if (extra > 0) add('error', network, `Το πρώτο σχόλιο ξεπερνά το όριο κατά ${plural(extra, 'χαρακτήρα', 'χαρακτήρες')}.`);
     if (videos.length && !net.video) add('error', network, 'Δέχεται μόνο εικόνα, όχι βίντεο.');
     if (videos.length > 1) add('error', network, 'Δέχεται ένα βίντεο ανά ανάρτηση.');
     if (videos.length && images.length) add('error', network, 'Βάλε είτε εικόνες είτε ένα βίντεο, όχι και τα δύο.');

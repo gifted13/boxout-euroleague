@@ -55,6 +55,9 @@ async function publish(ctx, { text, media, options }, commit) {
   return { remoteId: post.id, url: seen.permalink };
 }
 
+/** The first comment under a post of the account itself. */
+const comment = (ctx, { remoteId, text }) => graph(ctx, `/${remoteId}/comments`, { method: 'POST', form: { message: text } });
+
 /* ---------- reading ---------- */
 
 const picture = (m) => (m.media_type === 'VIDEO' ? { type: 'video', poster: m.thumbnail_url, thumb: m.thumbnail_url, url: m.media_url } : { type: 'image', url: m.media_url, thumb: m.media_url });
@@ -108,4 +111,4 @@ async function insights(ctx, { days }) {
   };
 }
 
-export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, feed, inbox, reply, insights };
+export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, comment, feed, inbox, reply, insights };

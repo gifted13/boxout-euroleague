@@ -245,7 +245,7 @@ test('settings are checked, and the public pages use them safely', async () => {
   await me.call('PUT', '/settings', { contact: 'not an email' }, 422);
   await me.call('PUT', '/settings', { verifyFile: { name: '../../x.html', text: 'a' } }, 422);
   await me.call('PUT', '/settings', { verifyFile: { name: 'tiktokAbC123.txt', text: 'tiktok-developers-site-verification=AbC123' } });
-  assert.deepEqual((await me.call('GET', '/state')).settings, { name: 'Πεταλιά <b>ΙΚΕ</b>', contact: 'hello@petalia.example', verifyFile: 'tiktokAbC123.txt' });
+  assert.deepEqual((await me.call('GET', '/state')).settings, { name: 'Πεταλιά <b>ΙΚΕ</b>', contact: 'hello@petalia.example', owner: '', verifyFile: 'tiktokAbC123.txt' });
   const guest = new Client(o.origin);
   for (const p of ['/privacy', '/terms']) {
     const r = await guest.raw('GET', p, { page: false });

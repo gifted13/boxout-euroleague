@@ -4,8 +4,9 @@
 
 import { NETWORKS } from '../public/js/shared/networks.js';
 import { Problem } from './problem.mjs';
-import { cache, get, put, update } from './store.mjs';
+import { cache, get, pool, put, update } from './store.mjs';
 import { one, use } from './accounts.mjs';
+import { onlyTags } from './board.mjs';
 
 const MINUTES = { x: 60, linkedin: 30 }; // X charges for reading, LinkedIn counts the calls of a day
 const CAN = { feed: 'feed', inbox: 'inbox', reviews: 'reviews', insights: 'insights' };
@@ -34,32 +35,52 @@ export async function insights(id, { days, ...opts }) {
   const r = await ask('insights', id, { ...opts, days: periods.length ? (periods.includes(days) ? days : periods[0]) : 0 });
   return { ...r.data, ...stamp(r) };
 }
-export async function reviews(id, opts) {
-  const r = await ask('reviews', id, opts);
-  return { ...r.data, items: r.data.items.map((x) => ({ ...x, ...own(r.account) })), ...stamp(r) };
-}
 
-/* ---------- inbox ---------- */
+/* ---------- what people did with a message or a review in Orbit ---------- */
 
 const marksOf = (id) => `marks/${id}`;
+const KEPT = 90 * 864e5;
 const time = (t) => Date.parse(t) || 0;
 
 /** Done: marked here, or answered by the account itself, with nothing newer from the other side. */
-function isDone(m, marks) {
-  const last = (mine) => Math.max(0, ...m.replies.filter((r) => Boolean(r.mine) === mine).map((r) => time(r.at)));
-  const done = Math.max(marks?.done?.[m.id] || 0, last(true));
-  return done > 0 && done >= Math.max(time(m.at), last(false)) && !((marks?.open?.[m.id] || 0) > done);
+function isDone(id, { theirs, ours }, marks) {
+  const done = Math.max(marks?.done?.[id] || 0, ours);
+  return done > 0 && done >= theirs && !((marks?.open?.[id] || 0) > done);
 }
+const organised = (id, marks) => ({ tags: marks?.tags?.[id]?.ids || [], saved: Boolean(marks?.saved?.[id]) });
+
 export async function inbox(id, opts) {
   const [r, marks] = await Promise.all([ask('inbox', id, opts), get(marksOf(id))]);
-  return { items: r.data.map((m) => ({ ...m, ...own(r.account), done: isDone(m, marks) })), ...stamp(r) };
+  const last = (m, mine) => Math.max(0, ...m.replies.filter((x) => Boolean(x.mine) === mine).map((x) => time(x.at)));
+  return { items: r.data.map((m) => ({ ...m, ...own(r.account), done: isDone(m.id, { theirs: Math.max(time(m.at), last(m, false)), ours: last(m, true) }, marks), ...organised(m.id, marks) })), ...stamp(r) };
 }
-export async function mark(id, item, done) {
-  await one(id);
-  if (typeof item !== 'string' || !/^[\w.:-]{1,300}$/.test(item)) throw new Problem('Άγνωστο μήνυμα.', 422);
-  const now = Date.now(), old = now - 90 * 864e5;
-  const recent = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k, t]) => k !== item && t > old));
-  await update(marksOf(id), (d) => ({ done: { ...recent(d?.done), ...(done && { [item]: now }) }, open: { ...recent(d?.open), ...(!done && { [item]: now }) } }));
+export async function reviews(id, opts) {
+  const [r, marks] = await Promise.all([ask('reviews', id, opts), get(marksOf(id))]);
+  // An answer to a review stays below it, also when the review changes after.
+  return { ...r.data, items: r.data.items.map((x) => ({ ...x, ...own(r.account), done: isDone(x.id, x.reply ? { theirs: 0, ours: 1 } : { theirs: time(x.at), ours: 0 }, marks), ...organised(x.id, marks) })), ...stamp(r) };
+}
+
+/** Completes, saves or tags messages and reviews: one, or many at once. */
+export async function mark({ items, account, id, ...set }) {
+  const list = Array.isArray(items) ? items : [{ account, id }];
+  if (!list.length || list.length > 500 || !list.every((x) => typeof x?.id === 'string' && /^[\w.:-]{1,300}$/.test(x.id))) throw new Problem('Άγνωστο μήνυμα.', 422);
+  const [tag] = await onlyTags([set.tag]);
+  if (set.tag && !tag) throw new Problem('Η ετικέτα δεν υπάρχει πια.', 422);
+  const now = Date.now();
+  const recent = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => (v.at || v) > now - KEPT));
+  const groups = Map.groupBy(list, (x) => x.account);
+  await Promise.all([...groups.keys()].map(one));
+  await pool([...groups], ([to, group]) => update(marksOf(to), (d) => {
+    const next = { done: recent(d?.done), open: recent(d?.open), saved: recent(d?.saved), tags: recent(d?.tags) };
+    for (const { id: item } of group) {
+      if (typeof set.done === 'boolean') { delete next.done[item]; delete next.open[item]; next[set.done ? 'done' : 'open'][item] = now; }
+      if (typeof set.saved === 'boolean') { if (set.saved) next.saved[item] = now; else delete next.saved[item]; }
+      const ids = next.tags[item]?.ids || [];
+      if (tag && !ids.includes(tag)) next.tags[item] = { at: now, ids: [...ids, tag] };
+      if (set.untag && ids.includes(set.untag)) { const left = ids.filter((x) => x !== set.untag); if (left.length) next.tags[item] = { at: now, ids: left }; else delete next.tags[item]; }
+    }
+    return next;
+  }));
 }
 
 const words = (v, max) => {
@@ -83,7 +104,7 @@ export async function reply({ account, id, target, text }) {
   const body = words(text, 8000);
   const r = await once(use(account, (ctx, platform) => { if (!platform.reply) throw new Problem('Αυτό το δίκτυο δεν δέχεται απαντήσεις από εφαρμογές.', 422); return platform.reply(ctx, { target: String(target), text: body }); }));
   const sent = { id: String(r?.id || `sent-${Date.now()}`), text: body, at: new Date().toISOString(), mine: true };
-  await Promise.all([amend('inbox', account, id, (m) => ({ ...m, replies: [...m.replies, sent] })), mark(account, id, true)]);
+  await Promise.all([amend('inbox', account, id, (m) => ({ ...m, replies: [...m.replies, sent] })), mark({ account, id, done: true })]);
   return { reply: sent };
 }
 

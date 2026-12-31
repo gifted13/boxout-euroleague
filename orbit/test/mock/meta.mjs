@@ -134,7 +134,10 @@ export const meta = {
       if (parent) parent.replies.push(made);
       const story = db.ratings.find((r) => r.open_graph_story.id === id);
       if (story) (story.open_graph_story.comments ||= { data: [] }).data.push(made);
-      if (!parent && !story) return refuse('Unsupported post request. Object does not exist', 100, { error_subcode: 33 });
+      // The first comment under a post of the account itself.
+      const under = edge === 'comments' && [...db.posts, ...db.ig].find((x) => x.id === id);
+      if (under) under.comments.unshift({ ...made, ...(db.ig.includes(under) && { from: { id: IG, username: 'petalia.bikes' } }), replies: [] });
+      if (!parent && !story && !under) return refuse('Unsupported post request. Object does not exist', 100, { error_subcode: 33 });
       return json({ id: made.id });
     }
     const said = db.ratings.flatMap((r) => (r.open_graph_story.comments?.data || []).map((c) => [r, c])).find(([, c]) => c.id === id);

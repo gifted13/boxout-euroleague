@@ -63,6 +63,9 @@ async function shown(ctx, video) {
     note: v ? undefined : 'Το Facebook επεξεργάζεται ακόμη το βίντεο. Θα εμφανιστεί μόλις τελειώσει.' };
 }
 
+/** The first comment under a post of the page itself. */
+const comment = (ctx, { remoteId, text }) => graph(ctx, `/${remoteId}/comments`, { method: 'POST', form: { message: text } });
+
 /* ---------- reading ---------- */
 
 const pictures = (p) => {
@@ -147,4 +150,4 @@ async function insights(ctx, { days }) {
   };
 }
 
-export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, feed, inbox, reply, reviews, answer, unanswer, insights };
+export default { app: 'meta', authorizeUrl, exchange, candidates, check, publish, comment, feed, inbox, reply, reviews, answer, unanswer, insights };

@@ -141,6 +141,9 @@ async function publish(ctx, { text, media, options }, commit) {
   return { remoteId: id, url: id ? link(id) : undefined };
 }
 
+/** The first comment under a post of the company page. */
+const comment = (ctx, { remoteId, text }) => call(ctx, `/socialActions/${enc(remoteId)}/comments`, { method: 'POST', json: { actor: urn(ctx), object: remoteId, message: { text } } });
+
 /* ---------- reading, company pages only ---------- */
 
 const unescape = (s) => String(s || '').replace(/\\([\p{P}\p{S}])/gu, '$1').replace(/\{hashtag\|\\?#\|([^}]+)\}/g, '#$1').replace(/@\[([^\]]+)\]\([^)]*\)/g, '$1');
@@ -208,4 +211,4 @@ async function insights(ctx, { days }) {
   };
 }
 
-export default { app: 'linkedin', authorizeUrl, exchange, refresh, candidates, check, ends, publish, feed, inbox, reply, insights };
+export default { app: 'linkedin', authorizeUrl, exchange, refresh, candidates, check, ends, publish, comment, feed, inbox, reply, insights };

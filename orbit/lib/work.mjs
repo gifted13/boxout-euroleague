@@ -5,7 +5,8 @@ import { fromInside } from './auth.mjs';
 import { create, docs, get, keys, remove } from './store.mjs';
 import { checkAll } from './accounts.mjs';
 import { PENDING } from './connect.mjs';
-import { dueNow } from './posts.mjs';
+import { board } from './board.mjs';
+import { arrange, dueNow } from './posts.mjs';
 import { run } from './publish.mjs';
 import { wake } from './api.mjs';
 import * as live from './live.mjs';
@@ -22,7 +23,7 @@ export async function tick(req) {
 }
 
 async function daily(today) {
-  for (const job of [checkAll, live.sweep, media.sweep, async () => {
+  for (const job of [checkAll, live.sweep, media.sweep, async () => { for (const id of Object.keys((await board()).queues)) await arrange(id); }, async () => {
     for (const k of await keys('pending/')) { const p = await get(k); if (!p || Date.now() - p.at > PENDING) await remove(k); }
     for (const k of await keys('daily/')) if (k !== `daily/${today}`) await docs().delete(k);
   }]) await job().catch((e) => console.error('daily', e));

@@ -66,7 +66,13 @@ export const linkedin = {
     }
     if (p.startsWith('/networkSizes/')) return q.edgeType === 'COMPANY_FOLLOWED_BY_MEMBER' ? json({ firstDegreeSize: 4312 }) : no(400, 'edgeType');
     const talk = decodeURIComponent(p).match(/^\/socialActions\/(.+)\/comments$/);
-    if (talk && method === 'GET') return json({ elements: talk[1] === 'urn:li:share:8001' ? db.comments : [] });
+    if (talk && method === 'GET') return json({ elements: db.comments.filter((c) => c.object === talk[1] || (talk[1] === 'urn:li:share:8001' && c.object === 'urn:li:activity:8001')) });
+    // The first comment under a post of the page itself.
+    if (talk && !body.parentComment) {
+      if (!db.posts.some((x) => x.id === talk[1] && x.author === ORG) || body.object !== talk[1] || body.actor !== ORG) return no(400, 'Invalid post');
+      const id = next(); db.comments.push({ id, object: talk[1], commentUrn: `urn:li:comment:(${talk[1]},${id})`, actor: ORG, created: { time: Date.now() }, message: body.message });
+      return json({ id }, 201, { 'x-restli-id': id });
+    }
     if (talk) {
       const c = db.comments.find((x) => x.commentUrn === talk[1]);
       if (!c || body.actor !== ORG || body.parentComment !== talk[1] || body.object !== c.object) return no(400, 'Invalid comment');

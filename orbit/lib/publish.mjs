@@ -8,7 +8,7 @@
 //  3. If a worker dies after that, the result is "unknown" and a person decides.
 //     Before that point nothing is public, so starting over is safe.
 
-import { textFor } from '../public/js/shared/networks.js';
+import { takesComment, textFor } from '../public/js/shared/networks.js';
 import { Problem } from './problem.mjs';
 import { newId } from './crypto.mjs';
 import { cache, read, swap } from './store.mjs';
@@ -21,6 +21,7 @@ const LEASE = 16 * 60_000; // a background function is stopped after 15 minutes
 const BUDGET = 11 * 60_000; // no new attempt starts after this
 const TRIES = 3;
 const UNSURE = 'Το δίκτυο δεν επιβεβαίωσε ότι τη δημοσίευσε.';
+const NO_WORD = 'Η ανάρτηση βγήκε, αλλά δεν ήρθε επιβεβαίωση για το πρώτο σχόλιο. Κοίτα αν μπήκε.';
 const BYTES = ['facebook', 'x', 'linkedin']; // the others fetch pictures from Orbit's address
 
 class Lost extends Error {}
@@ -47,6 +48,18 @@ function desk(id, start) {
   return { change, result: (account, patch) => change((p) => { p.results[account] = { ...p.results[account], ...patch }; }), get post() { return cur.data; }, idle: () => queue, get cur() { return cur; } };
 }
 
+/** The first comment, once the post is out. Whatever happens to it, the post is not sent again. */
+async function comment(d, account, { remoteId, note }) {
+  const said = [note];
+  try {
+    await use(account, (ctx, platform) => platform.comment(ctx, { remoteId, text: d.post.comment }));
+  } catch (e) {
+    if (!(e instanceof Problem)) console.error('comment', d.post.id, e);
+    said.push(e.unsure ? NO_WORD : `Η ανάρτηση βγήκε, αλλά το πρώτο σχόλιο δεν μπήκε. ${e instanceof Problem ? e.message : ''}`.trim());
+  }
+  await d.result(account, { first: undefined, note: said.filter(Boolean).join(' ') || undefined }).catch((e) => { if (!(e instanceof Lost)) throw e; });
+}
+
 async function send(d, account, files, origin, end) {
   const p = d.post;
   for (;;) {
@@ -54,7 +67,8 @@ async function send(d, account, files, origin, end) {
     await d.result(account, { status: 'publishing', phase: 'preparing', tries, error: undefined });
     let committing = false;
     try {
-      const { network } = await one(account).catch(() => { throw new Problem('Ο λογαριασμός δεν είναι πια συνδεδεμένος.', 424); });
+      const to = await one(account).catch(() => { throw new Problem('Ο λογαριασμός δεν είναι πια συνδεδεμένος.', 424); });
+      const { network } = to;
       const media = await Promise.all(p.media.map(async (m) => ({ ...m, url: `${origin}${m.url}`, ...((m.type === 'video' || BYTES.includes(network)) && { blob: await files(m.id) }) })));
       const post = { text: textFor(p, network).trim(), media, options: p.options[network] || {} };
       const out = await use(account, (ctx, platform) => platform.publish(ctx, post, async (go) => {
@@ -62,7 +76,9 @@ async function send(d, account, files, origin, end) {
         committing = true;
         return go();
       }));
-      await d.result(account, { status: out?.handed ? 'handed' : 'published', phase: undefined, url: out?.url, remoteId: out?.remoteId, note: out?.note });
+      const comments = Boolean(p.comment && out?.remoteId && !out.handed && takesComment(to, p.options));
+      await d.result(account, { status: out?.handed ? 'handed' : 'published', phase: undefined, url: out?.url, remoteId: out?.remoteId, note: out?.note, ...(comments && { first: 'waiting' }) });
+      if (comments) await comment(d, account, out).catch((e) => console.error('comment', p.id, e));
       return;
     } catch (e) {
       if (e instanceof Lost) return;
@@ -92,6 +108,7 @@ export async function run(id, origin) {
   for (const a of p.accounts) {
     const r = p.results[a] ||= { status: 'waiting', tries: 0 };
     if (r.phase === 'committing') p.results[a] = { ...r, status: 'unknown', phase: undefined, error: UNSURE };
+    else if (r.first === 'waiting') p.results[a] = { ...r, first: undefined, note: NO_WORD };
     else if (r.status === 'publishing') p.results[a] = r.tries >= TRIES ? { ...r, status: 'failed', phase: undefined, error: 'Η αποστολή σταμάτησε στη μέση πριν δημοσιευτεί κάτι. Δοκίμασε ξανά.' } : { ...r, status: 'waiting', phase: undefined };
   }
   const etag = await swap(keyOf(id), p, cur.etag);
@@ -108,7 +125,7 @@ export async function run(id, origin) {
   const left = Object.values(d.post.results).some((r) => r.status === 'waiting' || r.status === 'publishing');
   try {
     if (left) await d.change((x) => { x.lease = null; });
-    else await commitPost(d.cur, { ...d.post, state: 'done', lease: null, due: null });
+    else await commitPost(d.cur, { ...d.post, state: 'done', lease: null, due: null, queue: null });
   } catch (e) { console.error('publish', id, 'finish', e.message); }
   await Promise.all(todo.map((a) => cache().delete(`feed/${a}`).catch(() => {})));
   return true;

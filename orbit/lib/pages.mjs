@@ -7,7 +7,7 @@ import { get, update } from './store.mjs';
 import { originOf } from './env.mjs';
 
 const VERIFY = /^[A-Za-z0-9_-]{1,80}\.txt$/;
-export const settings = async () => { const s = await get('settings'); return { name: s?.name || '', contact: s?.contact || '', verifyFile: s?.verify?.name || null }; };
+export const settings = async () => { const s = await get('settings'); return { name: s?.name || '', contact: s?.contact || '', owner: s?.owner || '', verifyFile: s?.verify?.name || null }; };
 
 export async function saveSettings(body) {
   const patch = {};
@@ -17,6 +17,7 @@ export async function saveSettings(body) {
     patch.verify = { name, text };
   }
   if (typeof body?.name === 'string') patch.name = body.name.trim().slice(0, 80);
+  if (typeof body?.owner === 'string') patch.owner = body.owner.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (typeof body?.contact === 'string') {
     patch.contact = body.contact.trim().slice(0, 200);
     if (patch.contact && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(patch.contact)) throw new Problem('Το email δεν είναι σωστό.', 422);
