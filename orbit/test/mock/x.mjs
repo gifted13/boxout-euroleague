@@ -8,7 +8,8 @@ let db;
 export const x = {
   hosts: ['api.x.com'],
   reset() {
-    db = { access: new Set(), refresh: new Set(), media: {}, tweets: [{ id: '2001', text: 'Σε όποιον βρήκε ένα κίτρινο κράνος στην Τσιμισκή: σε περιμένει καφές στο κατάστημα. https://t.co/abc', created_at: ago(70).toISOString(), entities: { urls: [{ url: 'https://t.co/abc', expanded_url: 'https://petalia.example/' }] }, public_metrics: { impression_count: 3318, like_count: 146, reply_count: 19, retweet_count: 31, quote_count: 2, bookmark_count: 6 } }], replies: [], credits: true };
+    db = { access: new Set(), refresh: new Set(), media: {}, tweets: [{ id: '2001', text: 'Σε όποιον βρήκε ένα κίτρινο κράνος στην Τσιμισκή: σε περιμένει καφές στο κατάστημα. https://t.co/abc', created_at: ago(70).toISOString(), entities: { urls: [{ url: 'https://t.co/abc', expanded_url: 'https://petalia.example/' }] }, public_metrics: { impression_count: 3318, like_count: 146, reply_count: 19, retweet_count: 31, quote_count: 2, bookmark_count: 6 } }], replies: [], credits: true,
+      mentions: [{ id: '3001', text: '@petalia_bikes το κίτρινο κράνος είναι δικό μου, έρχομαι για τον καφέ!', author_id: '77', created_at: ago(5).toISOString(), in_reply_to_user_id: ME, referenced_tweets: [{ type: 'replied_to', id: '2001' }] }] };
     this.db = db;
   },
   answer({ method, path, q, body, headers }, world) {
@@ -47,7 +48,7 @@ export const x = {
       return json({ data: { id: t.id, text: t.text } }, 201);
     }
     if (p === `/users/${ME}/tweets`) return json({ data: db.tweets.map((t) => ({ ...t, author_id: ME, attachments: t.media ? { media_keys: t.media.map((m) => `3_${m}`) } : undefined })), includes: { media: db.tweets.flatMap((t) => t.media || []).map((m) => ({ media_key: `3_${m}`, type: db.media[m].total ? 'video' : 'photo', url: art('route'), preview_image_url: art('rain') })) } });
-    if (p === `/users/${ME}/mentions`) return json({ data: [{ id: '3001', text: '@petalia_bikes το κίτρινο κράνος είναι δικό μου, έρχομαι για τον καφέ!', author_id: '77', created_at: ago(5).toISOString(), in_reply_to_user_id: ME, referenced_tweets: [{ type: 'replied_to', id: '2001' }] }], includes: { users: [{ id: '77', name: 'Ορέστης', username: 'orestis' }], tweets: [db.tweets.at(-1)] } });
+    if (p === `/users/${ME}/mentions`) return json({ data: db.mentions, includes: { users: [{ id: '77', name: 'Ορέστης', username: 'orestis' }, { id: '78', name: 'Χαρά Λ.', username: 'xara_l' }], tweets: [db.tweets.at(-1)] } });
     return null;
   },
 };

@@ -9,7 +9,9 @@ let o;
 before(async () => { o = await start({ seeded: true }); });
 after(() => o?.stop());
 
-const ROUTES = ['today', 'schedule', 'inbox', 'reviews', 'reports', 'connect', ...ORDER.map((n) => `connect-${n}`), 'preferences'];
+const ROUTES = ['home', 'inbox', 'inbox/comments', 'inbox/mentions', 'inbox/saved', 'inbox/done', 'calendar', 'queue', 'drafts', 'approval', 'rejected', 'failed', 'reviews', 'reports', 'reports/posts',
+  'reports/facebook_104400110022', 'reports/instagram_17841400000000001', 'reports/ga4_321', 'reports/gbp_4455667788', 'settings', ...['me', 'accounts', 'team', 'tags', 'replies', 'queue', 'pages', 'data'].map((s) => `settings/${s}`), ...ORDER.map((n) => `connect-${n}`)];
+const PAGES = 4;
 
 /** What a page must not have, whatever is on it. */
 const faults = () => {
@@ -32,14 +34,19 @@ const faults = () => {
   if (/undefined|NaN|\[object|Invalid Date|null/.test(document.body.innerText)) out.push(`a value that did not turn into text: ${document.body.innerText.match(/.{0,40}(undefined|NaN|\[object|Invalid Date|null).{0,40}/)[0]}`);
   return out;
 };
-const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.locator('.spin').first().waitFor({ state: 'detached' }); };
+/** Until nothing is loading and nothing is sliding in. */
+const settle = async (page) => {
+  await page.waitForLoadState('networkidle');
+  await page.locator('.spin').first().waitFor({ state: 'detached' });
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+};
 
 for (const size of Object.keys(SIZES)) {
   test(`${size}: every screen fits and can be read`, async () => {
     const found = {};
-    await Promise.all([0, 1, 2].map(async (k) => {
+    await Promise.all(Array.from({ length: PAGES }, async (_, k) => {
       const page = await o.open(size);
-      for (const r of ROUTES.filter((_, n) => n % 3 === k)) {
+      for (const r of ROUTES.filter((__, n) => n % PAGES === k)) {
         await page.goto(`${o.origin}/#${r}`);
         await page.locator('h1').first().waitFor();
         await settle(page);
@@ -53,59 +60,145 @@ for (const size of Object.keys(SIZES)) {
   });
 
   test(`${size}: the calendar, a post, a message and the composer`, async () => {
-    const page = await o.open(size, { route: 'schedule' });
+    const page = await o.open(size, { route: 'calendar' });
     const dialog = page.getByRole('dialog');
     const check = async (what) => { await settle(page); assert.deepEqual((await page.evaluate(faults)).filter((f) => !/main headings/.test(f)), [], what); };
-    for (const mode of ['Μήνας', 'Εβδομάδα', 'Λίστα', 'Πρόχειρα']) { await page.getByRole('button', { name: mode, exact: true }).click(); await check(mode); }
-    await page.locator('.slot').first().click();
+    for (const mode of ['Μήνας', 'Εβδομάδα', 'Λίστα']) { await page.getByRole('button', { name: mode, exact: true }).click(); await check(mode); }
+    await page.locator('.pcard', { hasText: 'Ήρθαν τα νέα κράνη' }).locator('.pbody').click();
     await dialog.waitFor();
     await check('a post');
     await dialog.getByRole('button', { name: 'Επεξεργασία' }).click();
     await dialog.getByRole('heading', { name: 'Επεξεργασία' }).waitFor();
-    for (const c of await dialog.locator('.who .chip').all()) if (await c.getAttribute('aria-pressed') === 'false') await c.click();
-    await dialog.getByRole('button', { name: 'Αργότερα' }).click();
+    await dialog.getByRole('button', { name: /^Λογαριασμοί:/ }).click();
+    await check('the list of accounts');
+    await dialog.getByRole('button', { name: 'Όλοι' }).click();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('switch', { name: 'Προσαρμογή ανά δίκτυο' }).check();
     await check('the composer with every account');
-    // The buttons that finish the job must be within reach without scrolling.
-    const go = await dialog.getByRole('button', { name: 'Προγραμμάτισε' }).boundingBox();
+    // The button that finishes the job must be within reach without scrolling.
+    const go = await dialog.getByRole('button', { name: 'Προγραμματισμός', exact: true }).boundingBox();
     assert.ok(go && go.y + go.height <= SIZES[size].height && go.x + go.width <= SIZES[size].width, 'the main button is on the screen');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Πέταξέ το' }).click();
+    await page.getByRole('button', { name: 'Πέταξέ τες' }).click();
     await dialog.waitFor({ state: 'detached' });
     await page.goto(`${o.origin}/#inbox`);
-    await page.locator('.msg').first().click();
+    await page.locator('.msg .opener').first().click();
     await page.locator('.thread').waitFor();
     await check('a message');
     if (size !== 'wide') { await page.getByRole('button', { name: 'Πίσω στη λίστα' }).click(); await page.locator('.msg').first().waitFor(); }
     await page.close();
   });
+
+  test(`${size}: the menu, the notifications and the help`, async () => {
+    const page = await o.open(size);
+    const dialog = page.getByRole('dialog');
+    const check = async (what) => { await settle(page); assert.deepEqual((await page.evaluate(faults)).filter((f) => !/main headings/.test(f)), [], what); };
+    const menu = async () => { if (size !== 'wide') { await page.getByRole('button', { name: /^Μενού/ }).click(); await dialog.waitFor(); } };
+    await menu();
+    await check('the menu');
+    await page.getByRole('button', { name: /^Ειδοποιήσεις/ }).last().click();
+    await page.locator('.notice').first().waitFor();
+    await check('the notifications');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    await menu();
+    await page.getByRole('button', { name: 'Βοήθεια' }).last().click();
+    await dialog.getByRole('heading', { name: 'Συντομεύσεις' }).waitFor();
+    await check('the help');
+    await page.close();
+  });
+
+  test(`${size}: the doors`, async () => {
+    const page = await o.open(size, { as: null });
+    const check = async (what) => { await settle(page); assert.deepEqual(await page.evaluate(faults), [], what); await page.screenshot({ path: process.env.SHOTS && `${process.env.SHOTS}/${what.replaceAll(' ', '-')}-${size}.png` }); };
+    page.expects = [/40[13]/];
+    await page.getByLabel('Κωδικός').fill('something else');
+    await page.getByRole('button', { name: 'Είσοδος', exact: true }).click();
+    await page.getByRole('alert').waitFor();
+    await check('the door of the owner');
+    await page.getByRole('button', { name: 'Είσοδος ως μέλος της ομάδας' }).click();
+    await page.getByLabel('Email').waitFor();
+    await check('the door of a member');
+    await page.goto(`${o.origin}/#join-abc.def`);
+    await page.reload();
+    await page.getByLabel('Νέος κωδικός').fill('a long enough password');
+    await page.getByLabel('Ξανά ο κωδικός').fill('another');
+    await check('the door of somebody new');
+    await page.getByLabel('Ξανά ο κωδικός').fill('a long enough password');
+    await page.getByRole('button', { name: 'Μπες στο Orbit' }).click();
+    await page.getByRole('alert').waitFor();
+    await page.close();
+  });
 }
 
+test('the menu folds, and stays folded', async () => {
+  const page = await o.open('wide', { route: 'queue' });
+  const queue = page.locator('.side').getByRole('link', { name: /^Ουρά/ });
+  assert.equal(await queue.getAttribute('aria-current'), 'page');
+  await page.getByRole('button', { name: 'Υπομενού: Δημοσίευση' }).click();
+  await queue.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Υπομενού: Αναφορές' }).click();
+  await page.locator('.side').getByRole('link', { name: 'petalia.example' }).waitFor();
+  await page.getByRole('button', { name: 'Σύμπτυξη μενού' }).click();
+  await page.locator('.app.slim').waitFor();
+  assert.ok((await page.locator('.column').boundingBox()).width < 100);
+  await page.reload();
+  await page.locator('.app.slim').waitFor();
+  assert.deepEqual(await page.evaluate(faults), []);
+  await page.getByRole('button', { name: 'Άνοιγμα μενού' }).click();
+  await page.locator('.app:not(.slim)').waitFor();
+  await page.close();
+});
+
 test('the keyboard is enough', async () => {
-  const page = await o.open('wide', { route: 'schedule' });
-  await page.locator('.slip').first().waitFor();
-  await page.locator('.slip[role=button]').first().focus();
+  const page = await o.open('wide', { route: 'calendar' });
+  await page.getByRole('button', { name: 'Λίστα', exact: true }).click();
+  await page.locator('.pbody').first().focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   assert.ok(await page.evaluate(() => document.querySelector('dialog').contains(document.activeElement)), 'the focus is inside the open window');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
-  assert.ok(await page.evaluate(() => document.activeElement?.matches('.slip')), 'and goes back to where it was');
-  await page.getByRole('button', { name: 'Μενού' }).focus();
+  assert.ok(await page.evaluate(() => document.activeElement?.matches('.pbody')), 'and goes back to where it was');
+  await page.getByRole('button', { name: 'Εβδομάδα', exact: true }).click();
+  await page.locator('.hcard[role=button]').first().focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('link', { name: 'Ρυθμίσεις' }).waitFor();
+  await dialog.waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('link', { name: 'Ρυθμίσεις' }).waitFor({ state: 'detached' });
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^Ο λογαριασμός σου/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Το προφίλ μου' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Το προφίλ μου' }).waitFor({ state: 'detached' });
+  await page.locator('h1').click();
+  await page.keyboard.press('c');
+  await page.getByRole('dialog', { name: 'Νέα ανάρτηση' }).waitFor();
+  assert.ok(await page.evaluate(() => document.activeElement?.matches('.pen textarea')), 'ready to write');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  for (const [key, title] of [['i', 'Όλα τα μηνύματα'], ['q', 'Ουρά'], ['d', 'Πρόχειρα'], ['r', 'Κριτικές'], ['a', 'Όλοι οι λογαριασμοί'], ['s', 'Ρυθμίσεις'], ['c', 'Ημερολόγιο']]) {
+    await page.keyboard.press('g'); await page.keyboard.press(key);
+    await page.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
+  }
   await page.close();
 });
 
-test('an address that leads nowhere opens the first screen', async () => {
+test('an address that leads nowhere opens the first screen, and the old ones still lead somewhere', async () => {
   const page = await o.open('wide', { route: 'nothing-here' });
-  await page.locator('.dial').waitFor();
+  const first = page.locator('.homes');
+  await first.waitFor();
   await page.goto(`${o.origin}/#connect-nothing`);
   await page.getByText('Δεν υπάρχει αυτός ο οδηγός').waitFor();
   await page.goto(`${o.origin}/#%E0%A4%A`);
-  await page.locator('.dial').waitFor();
+  await first.waitFor();
+  for (const [from, title] of [['schedule', 'Ημερολόγιο'], ['connect', 'Συνδέσεις'], ['preferences', 'Ρυθμίσεις']]) {
+    await page.goto(`${o.origin}/#${from}`);
+    await page.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
+  }
+  await page.goto(`${o.origin}/#today`);
+  await first.waitFor();
   await page.close();
 });
 

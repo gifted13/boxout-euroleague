@@ -6,7 +6,7 @@ import { KEYS } from '../client.mjs';
 import { start } from './window.mjs';
 
 let o, page;
-before(async () => { o = await start(); page = await o.open('wide', { signedIn: false }); });
+before(async () => { o = await start(); page = await o.open('wide', { as: null }); });
 after(() => o?.stop());
 
 const see = (text) => page.getByText(text, { exact: false }).first().waitFor();
@@ -37,10 +37,10 @@ async function allow(button) {
   await page.locator('#allow').click();
   await page.getByRole('heading', { name: 'Ποιους να κρατήσω;' }).waitFor();
 }
-const keep = async () => { await page.getByRole('button', { name: /^Κράτησε/ }).click(); await page.waitForURL(/#connect$/); };
+const keep = async () => { await page.getByRole('button', { name: /^Κράτησε/ }).click(); await page.waitForURL(/#settings\/accounts$/); };
 
 test('Facebook and Instagram come together with one window', async () => {
-  await page.getByRole('button', { name: /^Facebook/ }).click();
+  await page.getByRole('link', { name: /^Facebook/ }).click();
   await page.getByRole('heading', { name: 'Facebook', exact: true }).waitFor();
   assert.ok(await page.getByRole('button', { name: 'Σύνδεση με Facebook' }).isDisabled(), 'closed until there are keys');
   await see(`${o.origin}/api/connect/callback/meta`);
@@ -108,7 +108,7 @@ test('Google: one set of keys for Business Profile, Analytics and Play', async (
   await page.locator('#allow').click();
   await page.getByLabel('Όνομα πακέτου').fill('com.example.petalia');
   await press('Σύνδεση');
-  await page.waitForURL(/#connect$/);
+  await page.waitForURL(/#settings\/accounts$/);
 });
 
 test('App Store Connect, with its key file', async () => {
@@ -145,8 +145,10 @@ test('a connection the platform cut off asks to be made again', async () => {
   await press('Ενέργειες για Πεταλιά', page.locator('.conn', { hasText: 'Αναρτήσεις, mentions, αριθμοί' }));
   await press('Έλεγχος σύνδεσης');
   await page.locator('.conn', { hasText: 'Θέλει σύνδεση' }).waitFor();
-  await page.goto(`${o.origin}/#today`);
-  await page.locator('a.ctx', { hasText: 'Σύνδεση ξανά' }).click();
+  await page.goto(`${o.origin}/#home`);
+  await page.locator('.alert', { hasText: 'Πεταλιά, X' }).waitFor();
+  await page.getByRole('button', { name: 'Ειδοποιήσεις 1' }).click();
+  await page.locator('.notice', { hasText: 'Πεταλιά, X' }).click();
   await allow('Σύνδεση με X');
   await keep();
   assert.ok((await o.me.accounts()).every((a) => a.health === 'ok'));
@@ -154,8 +156,8 @@ test('a connection the platform cut off asks to be made again', async () => {
 });
 
 test('settings reach the public pages, and logging out closes the door', async () => {
-  await press('Μενού');
   await page.getByRole('link', { name: 'Ρυθμίσεις' }).click();
+  await page.getByRole('link', { name: 'Δημόσιες σελίδες' }).click();
   await page.getByLabel('Όνομα ή επιχείρηση').fill('Πεταλιά');
   await page.getByLabel('Email επικοινωνίας').fill('hello@petalia.example');
   await press('Αποθήκευση');
@@ -163,13 +165,13 @@ test('settings reach the public pages, and logging out closes the door', async (
   const visitor = await (await page.context().browser().newContext()).newPage();
   await visitor.goto(`${o.origin}/privacy`);
   await visitor.getByText('hello@petalia.example').first().waitFor();
-  await press('Μενού');
+  await press('Ο λογαριασμός σου: Ιδιοκτήτης');
   await press('Έξοδος');
-  await page.getByRole('button', { name: 'Είσοδος' }).waitFor();
+  await page.getByRole('button', { name: 'Είσοδος', exact: true }).waitFor();
   page.expects = [/401/]; // the only way to find out that nobody is signed in
   await page.goto(`${o.origin}/#inbox`);
   await page.reload();
-  await page.getByRole('button', { name: 'Είσοδος' }).waitFor();
+  await page.getByRole('button', { name: 'Είσοδος', exact: true }).waitFor();
 });
 
 test('the browser had nothing to complain about', () => assert.deepEqual(o.trouble, []));

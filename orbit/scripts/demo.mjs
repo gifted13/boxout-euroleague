@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setPace } from '../lib/http.mjs';
-import { Client } from '../test/client.mjs';
+import { Client, MEMBER } from '../test/client.mjs';
 import { seed } from '../test/seed.mjs';
 import { serve } from './dev.mjs';
 
@@ -18,6 +18,6 @@ for (const s of ['SIGINT', 'SIGTERM']) process.once(s, async () => { await app.s
 setPace(0.01);
 const me = new Client(app.origin);
 await me.login();
-await seed(me);
+const { nikos } = await seed(me);
 setPace(0.3); // slow enough to see a post on its way
-console.log(`Orbit: ${app.origin}\nΚωδικός: ${process.env.APP_PASSWORD}\nΟι πλατφόρμες εδώ είναι δοκιμαστικές. Κλείνει με Ctrl+C.`);
+console.log(`Orbit: ${app.origin}\nΚωδικός: ${process.env.APP_PASSWORD}\nΩς μέλος που ζητά έγκριση: ${nikos.email}, ${MEMBER}\nΟι πλατφόρμες εδώ είναι δοκιμαστικές. Κλείνει με Ctrl+C.`);

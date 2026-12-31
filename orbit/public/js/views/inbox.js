@@ -99,7 +99,7 @@ function Stream({ id, view, own }) {
         ${own && may('needs') && html`<button type="button" onClick=${() => setEdit(own)}><${Icon} i="edit" s=${18}/>Αλλαγή προβολής</button>
           <button type="button" class="danger" onClick=${async () => { if (await ask({ title: `Διαγραφή της προβολής «${own.name}»;`, text: 'Τα μηνύματα μένουν.', options: [[false, 'Άκυρο'], [true, 'Διαγραφή', 'danger']] })) drop('views', own.id).then(() => go('inbox'), (e) => toast(e.message)); }}><${Icon} i="trash" s=${18}/>Διαγραφή προβολής</button>`}<//><//>
     <div class="body fill"><${Failures} rows=${rows} accounts=${accounts}/>
-      <${Bulk} kind="inbox" shown=${list} picked=${picked} onPick=${setPicked}/>
+      <${Bulk} kind="inbox" shown=${list} picked=${picked} onPick=${setPicked} onDone=${(l) => { if (hides && item && l.some((m) => keyOf(m) === keyOf(item))) show(null); }}/>
       ${!list.length && !item ? (loading ? html`<${Wait}>Ρωτάει τις πλατφόρμες…<//>` : filtered ? html`<${Empty} i="filter" title="Τίποτα με αυτά τα φίλτρα" action=${!own && html`<${Btn} onClick=${() => setF(NONE)}>Καθαρισμός φίλτρων<//>`}/>`
           : html`<${Empty} i=${view.none ? 'inbox' : 'check'} title=${view.none || 'Όλα απαντημένα'}>${view.text || 'Δεν υπάρχει ανοιχτό μήνυμα στους λογαριασμούς σου.'}<//>`)
         : html`<div class=${`split ${split ? '' : 'one'} ${item ? 'open' : ''}`}>

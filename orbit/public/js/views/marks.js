@@ -36,11 +36,11 @@ export function MarkButtons({ kind, x, onDone, saves = true }) {
 
 export const Tick = ({ name, on, onChange }) => html`<label class="tickbox"><input type="checkbox" aria-label=${`Επιλογή: ${name}`} checked=${on} onChange=${onChange}/></label>`;
 
-/** Appears once something is ticked, and works on all of it. */
-export function Bulk({ kind, shown, picked, onPick, saves = true }) {
+/** Appears once something is ticked, and works on all of it. `onDone` hears what was finished. */
+export function Bulk({ kind, shown, picked, onPick, onDone, saves = true }) {
   const items = shown.filter((x) => picked.has(keyOf(x)));
   if (!items.length) return null;
-  const run = async (change) => { if (await mark(kind, items, change) && 'done' in change) onPick(new Set()); };
+  const run = async (change) => { if (change.done) onDone?.(items); if (await mark(kind, items, change) && change.done) onPick(new Set()); };
   const all = items.length === shown.length;
   return html`<div class="bulk" role="group" aria-label="Ενέργειες για τα επιλεγμένα">
     <label class="check"><input type="checkbox" checked=${all} aria-label="Όλα όσα φαίνονται" onChange=${() => onPick(new Set(all ? [] : shown.map(keyOf)))}/><b>${count(items.length, 'επιλεγμένο', 'επιλεγμένα')}</b></label><span class="grow"></span>

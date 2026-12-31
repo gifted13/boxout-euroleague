@@ -14,6 +14,9 @@ export const KEYS = {
 };
 const APP = { facebook: 'meta', instagram: 'meta', x: 'x', tiktok: 'tiktok', linkedin: 'linkedin', linkedinorg: 'linkedinorg', gbp: 'google', ga4: 'google', play: 'google', appstore: 'appstore' };
 
+/** The password of everybody that `bring` adds. */
+export const MEMBER = 'a long enough password';
+
 export class Client {
   constructor(origin) { this.origin = origin; this.jar = {}; }
 
@@ -32,6 +35,14 @@ export class Client {
     return data;
   }
   login(password = process.env.APP_PASSWORD) { return this.raw('POST', '/api/login', { body: { password } }); }
+  /** Somebody new in the team, who has already come in through their link. */
+  async bring(name, role, email = `${role}${name.length}@petalia.example`) {
+    const { member, link } = await this.call('POST', '/team', { name, email, role });
+    const c = Object.assign(new Client(this.origin), { id: member.id, email });
+    const r = await c.raw('POST', '/api/login', { body: { invite: link.split('#join-')[1], password: MEMBER } });
+    if (r.status !== 200) throw new Error(`${name} could not come in: ${r.status}`);
+    return c;
+  }
 
   /** Through the platform's window and back. Returns what the person can pick from. */
   async window(network, button = 'allow') {

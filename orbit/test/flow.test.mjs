@@ -27,12 +27,7 @@ const hours = (count, after = Date.now() + 6e4) => slots({ zone: ZONE, times: DA
 const sent = (path) => o.world.calls.filter((c) => c.method === 'POST' && c.path.endsWith(path)).length;
 
 /** Somebody of the team, with their own way in. */
-async function join(role, name = 'Νίκος') {
-  const { link } = await me.call('POST', '/team', { name, email: `${name.length}${role}@petalia.example`, role });
-  const c = new Client(o.origin);
-  assert.equal((await c.raw('POST', '/api/login', { body: { invite: link.split('#join-')[1], password: 'a long enough password' } })).status, 200);
-  return c;
-}
+const join = (role, name = 'Νίκος') => me.bring(name, role);
 
 before(async () => { o = await orbit(); me = o.me; await me.connectAll(); });
 after(() => o.stop());

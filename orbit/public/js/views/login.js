@@ -23,7 +23,7 @@ export function Login({ onDone }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   return html`<${Door} key=${team} onDone=${onDone} action="Είσοδος" ready=${password && (!team || email)} send=${() => (team ? { email: email.trim(), password } : { password })}
-      foot=${html`<button type="button" class="btn quiet slim" onClick=${() => setTeam(!team)}>${team ? 'Είσοδος ως ιδιοκτήτης' : 'Είσοδος ως μέλος της ομάδας'}</button>`}>
+      foot=${html`<button type="button" class="btn quiet slim" onClick=${() => { setPassword(''); setTeam(!team); }}>${team ? 'Είσοδος ως ιδιοκτήτης' : 'Είσοδος ως μέλος της ομάδας'}</button>`}>
     ${team && html`<${Field} label="Email" type="email" autocomplete="username" autofocus value=${email} onInput=${(e) => setEmail(e.target.value)}/>`}
     <${Field} label="Κωδικός" type="password" autocomplete="current-password" autofocus=${!team} value=${password} onInput=${(e) => setPassword(e.target.value)} note=${team ? 'Αν τον ξέχασες, ζήτησε από τον ιδιοκτήτη νέο σύνδεσμο.' : 'Είναι η τιμή APP_PASSWORD στο Netlify.'}/><//>`;
 }

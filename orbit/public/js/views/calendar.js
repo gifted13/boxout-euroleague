@@ -4,7 +4,7 @@
 import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { Btn, Choose, Dialog, Empty, Failures, Head, Icon, Marks, Seg, Spin, Thumb, Wait, toast, useApp, useKept, useSaved, useScreen } from '../ui.js';
 import { live, postsChanged, put, useApi, useMany } from '../api.js';
-import { netName } from '../shared/networks.js';
+import { netName, textFor } from '../shared/networks.js';
 import { addDays, cap, count, dayName, dayShort, isoDay, month, pad, sameDay, startOfDay, startOfWeek, time, weekday } from '../format.js';
 import { POST_STATE, PostCard, lineOf, useDue, usePostActions } from './post.js';
 import { AccountFilter, ColorPick, FormWindow, NoAccounts, Reset, TagFilter } from './parts.js';
@@ -13,6 +13,7 @@ const NONE = { accounts: [], types: [], tags: [] };
 const TYPES = [['scheduled', 'Προγραμματισμένες'], ['queued', 'Στην ουρά'], ['pending', 'Περιμένουν έγκριση'], ['draft', 'Πρόχειρα με ημέρα'], ['sent', 'Δημοσιευμένες'], ['stuck', 'Δεν βγήκαν'], ['native', 'Εκτός Orbit'], ['notes', 'Σημειώσεις']];
 const typeOf = (p) => (!p.accounts ? 'native' : ['published', 'publishing'].includes(p.status) ? 'sent' : ['partial', 'unknown', 'failed'].includes(p.status) ? 'stuck' : p.status);
 const LOOK = { native: 'done', sent: 'done', draft: 'idea', pending: 'wait' };
+const start = (text = '') => text.replace(/\s+/g, ' ').trim().slice(0, 40);
 const look = (p) => (p.status === 'failed' ? 'bad' : LOOK[typeOf(p)] || (typeOf(p) === 'stuck' ? 'warn' : ''));
 
 /* What waits for its time can be dragged. Firefox does not drag buttons, so
@@ -36,7 +37,7 @@ function NoteWindow({ note, onClose }) {
 }
 
 export function Calendar() {
-  const { of, compose, board, may, accounts } = useApp();
+  const { of, byId, compose, board, may, accounts } = useApp();
   const phone = useScreen('(max-width: 760px)');
   const [view, setView] = useSaved('orbit:calendar', {});
   const [cursor, setCursor] = useKept('calendar:day', startOfDay(new Date()));
@@ -62,7 +63,9 @@ export function Calendar() {
   useDue(mine.data?.items);
   const all = mine.data?.items || [];
   const known = new Set(all.flatMap((p) => Object.values(p.results || {}).map((r) => r.remoteId).filter(Boolean)));
-  const outside = native.rows.flatMap((r) => r.data?.items || []).filter((p) => !known.has(p.remoteId) && new Date(p.at) >= from && new Date(p.at) < to);
+  // Whoever says by hand that a post went up gives no address for it. There its first words tell that it is the same one.
+  const byHand = new Set(all.flatMap((p) => Object.entries(p.results || {}).filter(([, r]) => r.status === 'published' && !r.remoteId).map(([id]) => `${id} ${start(textFor(p, byId(id)?.network))}`)));
+  const outside = native.rows.flatMap((r) => r.data?.items || []).filter((p) => !known.has(p.remoteId) && !byHand.has(`${p.account} ${start(p.text)}`) && new Date(p.at) >= from && new Date(p.at) < to);
   const items = [...all, ...outside].filter((p) => p.at && wants(typeOf(p)) && (p.accounts || [p.account]).some(picked) && (!f.tags.length || p.tags?.some((t) => f.tags.includes(t))))
     .sort((a, b) => new Date(a.at) - new Date(b.at));
   const on = (d) => items.filter((p) => sameDay(p.at, d));

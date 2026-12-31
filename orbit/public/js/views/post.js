@@ -104,7 +104,8 @@ export const copyOf = ({ options, ...p }) => ({ ...p, options: { ...options, tik
 /** The same actions on a card, in a list and in the post's own window. `after` runs once something changed. */
 export function usePostActions(after = () => {}) {
   const { compose, byId, may, me } = useApp();
-  const [run, busy] = useAction(async (job) => { if (await job() !== false) { postsChanged(); after(); } });
+  // The window closes first, so that it does not ask once more for a post that is gone.
+  const [run, busy] = useAction(async (job) => { if (await job() !== false) { after(); setTimeout(postsChanged); } });
   return {
     busy,
     /** May this person change it? What was approved belongs to those who approve. */

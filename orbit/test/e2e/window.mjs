@@ -20,14 +20,14 @@ export async function start({ seeded = false, pace = 0.02 } = {}) {
   const [app, browser] = await Promise.all([serve({ port: 0, data, demo: true, clock: false, quiet: true }), chromium.launch()]);
   const me = new Client(app.origin);
   await me.login();
-  if (seeded) await seed(me);
+  const people = seeded ? await seed(me) : {};
   const trouble = [];
 
-  /** A signed-in window. Whatever the browser complains about ends up in `trouble`. */
-  async function open(size = 'wide', { signedIn = true, route = '' } = {}) {
+  /** A window of `as`, or of nobody. Whatever the browser complains about ends up in `trouble`. */
+  async function open(size = 'wide', { as = me, route = '' } = {}) {
     const touch = size !== 'wide';
     const context = await browser.newContext({ viewport: SIZES[size], isMobile: touch, hasTouch: touch, locale: 'el-GR', timezoneId: 'Europe/Athens', acceptDownloads: true });
-    if (signedIn) await context.addCookies(Object.entries(me.jar).map(([name, value]) => ({ name, value, url: app.origin })));
+    if (as) await context.addCookies(Object.entries(as.jar).map(([name, value]) => ({ name, value, url: app.origin })));
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !(page.expects || []).some((x) => x.test(m.text()))) trouble.push(`${size} ${page.url().replace(app.origin, '')}: ${m.text()}`); });
@@ -35,5 +35,5 @@ export async function start({ seeded = false, pace = 0.02 } = {}) {
     await page.goto(`${app.origin}/${route && `#${route}`}`);
     return page;
   }
-  return { ...app, world: app.mock.world, me, trouble, open, stop: async () => { await browser.close(); await app.stop(); await rm(data, { recursive: true, force: true }); } };
+  return { ...app, ...people, world: app.mock.world, me, trouble, open, stop: async () => { await browser.close(); await app.stop(); await rm(data, { recursive: true, force: true }); } };
 }

@@ -18,7 +18,7 @@ test('a video becomes a TikTok, a reel and a story', async () => {
   const box = (name) => sheet.locator('.opts', { has: page.getByRole('heading', { name, exact: true }) });
   await press('Reel', box('Facebook'));
   await press('Story', box('Instagram'));
-  await press('Δημοσίευσε τώρα');
+  await press('Δημοσίευση τώρα');
   await see('Διάλεξε ποιος θα βλέπει την ανάρτηση.', sheet);
   await see('Αποδέξου τη δήλωση μουσικής του TikTok.', sheet);
   const tik = box('TikTok');
@@ -27,7 +27,7 @@ test('a video becomes a TikTok, a reel and a story', async () => {
   await tik.getByRole('combobox').selectOption('PUBLIC_TO_EVERYONE');
   await tik.getByLabel('Σχόλια').check();
   await tik.getByLabel(/^Αποδέχομαι/).check();
-  await press('Δημοσίευσε τώρα');
+  await press('Δημοσίευση τώρα');
   await closed();
   await see('Δημοσιεύτηκε σε 3 λογαριασμούς.');
   const job = Object.values(tiktok.db.jobs).at(-1);
@@ -52,7 +52,7 @@ test('files are told apart by what they are', async () => {
   await sheet.getByRole('button', { name: 'Πιο πίσω' }).first().click();
   await sheet.getByRole('button', { name: /^Αφαίρεση/ }).nth(1).click();
   assert.equal(await sheet.locator('.shot').count(), 2);
-  await press('Δημοσίευσε τώρα');
+  await press('Δημοσίευση τώρα');
   await see('Δημοσιεύτηκε σε 1 λογαριασμό.');
   assert.equal(meta.db.posts[0].photos.length, 2);
 });
