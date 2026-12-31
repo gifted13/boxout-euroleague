@@ -145,7 +145,9 @@ function Week({ days, on, notes, now, dragOf, dropOn, lit, write, ahead, noteLin
   const taken = new Set(days.flatMap(on).map((p) => new Date(p.at).getHours()));
   const hours = Array.from({ length: 24 }, (_, h) => h).filter((h) => !tight || taken.has(h));
   const key = isoDay(days[0]);
-  useEffect(() => { // opens a little before now, or at the start of a working day
+  useEffect(() => { // opens at today, a little before now, or at the start of a working day
+    const today = box.current?.querySelector('.dayhead.now');
+    if (today) box.current.scrollLeft = today.offsetLeft - box.current.querySelector('.corner').offsetWidth;
     if (tight) return;
     const at = now >= days[0] && now < addDays(days[6], 1) ? Math.max(0, now.getHours() - 2) : 8;
     const row = box.current?.querySelector(`[data-hour="${at}"]`);

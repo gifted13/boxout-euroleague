@@ -6,7 +6,7 @@ import { Bubble, Btn, Choose, Empty, Failures, Fresh, Head, Icon, Marks, Note, S
 import { isDemo, live, useApi, useMany } from '../api.js';
 import { NETWORKS, netName } from '../shared/networks.js';
 import { metricName } from '../shared/metrics.js';
-import { addDays, ago, count, dayShort, value, when } from '../format.js';
+import { addDays, ago, cap, count, dayLong, dayShort, time, value, when } from '../format.js';
 import { Tiles } from './metrics.js';
 import { AccountFilter, NoAccounts, Reset, download } from './parts.js';
 
@@ -24,6 +24,8 @@ const daysFor = (a, days) => { const p = NETWORKS[a.network].periods; return !p.
 const statsOf = (a, days) => `/live/insights?account=${encodeURIComponent(a.id)}${daysFor(a, days) ? `&days=${daysFor(a, days)}` : ''}`;
 const period = (a, days) => (daysFor(a, days) ? `τελευταίες ${daysFor(a, days)} ημέρες` : 'έως τώρα');
 const Print = () => html`<button type="button" class="ibtn slim hide-s" aria-label="Εκτύπωση ή PDF" title="Εκτύπωση ή PDF" onClick=${() => window.print()}><${Icon} i="print"/></button>`;
+/** Only on paper, where the buttons that say it are gone: which days, and when the platforms gave the numbers. */
+const Paper = ({ about, at }) => (at ? html`<p class="paper">${[about, `${cap(dayLong(at))}, ${time(at)}`].filter(Boolean).join('. ')}</p>` : null);
 
 /** All accounts next to each other. */
 function Together() {
@@ -37,7 +39,7 @@ function Together() {
   return html`<${Head} title="Όλοι οι λογαριασμοί" bar=${list.length > 1 && html`<${AccountFilter} accounts=${list} value=${only} onChange=${setOnly}/><${Reset} on=${only.length} onClick=${() => setOnly([])}/>`}>
       <${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/><${Seg} label="Διάστημα" value=${days} onChange=${setDays} options=${[7, 28, 90].map((n) => [n, `${n} ημέρες`])}/>
       <${Btn} kind="slim hide-s" i="save" disabled=${!rows.some((r) => r.data)} onClick=${save}>CSV<//><${Print}/><//>
-    <div class="body"><${Failures} rows=${rows} accounts=${accounts}/><div class="rcards">${shown.map((a, k) => { const d = rows[k].data; return html`<section class="panel" key=${a.id}><header class="row"><${Bubble} a=${a} s=${40}/><div class="grow"><h2 class="clip" style="font-size:18px"><a class="plain" href=${`#reports/${a.id}`}>${a.name}</a></h2><span class="small muted">${netName(a.network)}, ${period(a, days)}</span></div><a class="btn slim" href=${`#reports/${a.id}`}>Αναφορά</a></header>
+    <div class="body"><${Paper} at=${stamp}/><${Failures} rows=${rows} accounts=${accounts}/><div class="rcards">${shown.map((a, k) => { const d = rows[k].data; return html`<section class="panel" key=${a.id}><header class="row"><${Bubble} a=${a} s=${40}/><div class="grow"><h2 class="clip" style="font-size:18px"><a class="plain" href=${`#reports/${a.id}`}>${a.name}</a></h2><span class="small muted">${netName(a.network)}, ${period(a, days)}</span></div><a class="btn slim" href=${`#reports/${a.id}`}>Αναφορά</a></header>
       ${d ? d.tiles?.length ? html`<dl class="mini">${d.tiles.slice(0, 6).map((t) => html`<div key=${t.key} title=${t.key}><dt>${t.label || metricName(t.key)}</dt><dd class="num">${value(t.value, t.unit)}</dd></div>`)}</dl>` : html`<p class="muted small">${d.series?.length ? `Δίνει ημερήσιες τιμές, χωρίς σύνολα. Είναι στην αναφορά του.` : d.notes?.[0] || 'Δεν έδωσε αριθμούς.'}</p>` : !rows[k].error && html`<${Spin}/>`}</section>`; })}</div>
       <p class="small muted" style="margin-top:22px;max-width:70ch">Κάθε πλατφόρμα μετράει με τον δικό της τρόπο, γι' αυτό οι αριθμοί δεν προστίθενται μεταξύ τους.</p></div>`;
 }
@@ -64,7 +66,7 @@ function Report({ a }) {
       <${Fresh} from=${`Από: ${netName(a.network)}`} at=${d?.fetchedAt} loading=${stats.loading} onRefresh=${() => { stats.refresh(); feed.refresh(); }}/>
       ${periods.length > 1 && html`<${Seg} label="Διάστημα" value=${days} onChange=${setDays} options=${periods.map((n) => [n, `${n} ημέρες`])}/>`}
       ${d && html`<${Btn} kind="slim hide-s" i="save" onClick=${() => csv(a, d, posts)}>CSV<//>`}<${Print}/><//>
-    <div class="body">
+    <div class="body"><${Paper} about=${`${netName(a.network)}, ${period(a, days)}`} at=${d?.fetchedAt}/>
       ${stats.error && html`<${Note} kind="warn">${stats.error.message}${stats.error.data?.reconnect && html` <a href=${`#connect-${a.network}`} style="color:inherit;font-weight:640">Σύνδεση ξανά</a>`}<//>`}
       ${!d && !stats.error && html`<${Wait}>Ρωτάει το ${netName(a.network)}…<//>`}
       ${d?.tiles?.length > 0 && html`<section><h2 class="sr">Σύνοψη</h2><${Tiles} items=${d.tiles}/></section>`}
@@ -127,7 +129,7 @@ function AllPosts() {
         <${Reset} on=${f.accounts.length || f.days || f.columns.length} onClick=${() => set({ accounts: [], days: 0, columns: [] })}/><span class="grow"></span><span class="small muted">${loading ? '' : count(posts.length, 'ανάρτηση', 'αναρτήσεις')}</span>`}>
       <${Fresh} at=${stamp} loading=${loading} onRefresh=${refresh}/><${Seg} label="Εμφάνιση" value=${look} onChange=${setLook} options=${[['table', 'Λίστα'], ['cards', 'Κάρτες']]}/>
       <${Btn} kind="slim hide-s" i="save" disabled=${!posts.length} onClick=${save}>CSV<//><${Print}/><//>
-    <div class="body"><${Failures} rows=${rows} accounts=${accounts}/>
+    <div class="body"><${Paper} about=${f.days ? `Τελευταίες ${f.days} ημέρες` : 'Όλες οι ημέρες'} at=${stamp}/><${Failures} rows=${rows} accounts=${accounts}/>
       ${!posts.length ? loading ? html`<${Wait}>Ρωτάει τις πλατφόρμες…<//>` : html`<${Empty} i="chart" title="Καμία ανάρτηση εδώ">Οι λογαριασμοί που διάλεξες δεν έδωσαν αναρτήσεις για αυτό το διάστημα.<//>`
         : look === 'table' ? html`<${PostTable} posts=${posts} columns=${columns} by=${by} onBy=${(v) => set({ by: v })} withAccount/>` : html`<div class="pgrid">${sorted(posts, by).map((p) => html`<${Card} key=${p.id} p=${p} a=${byId(p.account)} onOpen=${() => openPost(p)}/>`)}</div>`}</div>`;
 }

@@ -358,7 +358,7 @@ select.slimsel { padding-right: 31px; background-position: right 10px center; ba
 .tally { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; width: 100%; padding: 6px 8px; border: 0; border-radius: 9px; background: var(--sky-3); font-size: 13.5px; line-height: 1.3; text-align: left; }
 .tally:hover { background: var(--sky); }
 .hours { position: relative; flex: 1 1 0; min-height: 0; overflow: auto; }
-.hgrid { display: grid; grid-template-columns: 62px repeat(7, minmax(124px, 1fr)); }
+.hgrid { display: grid; grid-template-columns: 62px repeat(7, minmax(124px, 1fr)); min-width: 930px; } /* as wide as its columns, or the hours stop following */
 .dayhead { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; align-content: start; padding: 6px 6px 7px 11px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line-2); background: var(--paper); font-weight: 560; }
 .dayhead .row { gap: 0; }
 .corner { left: 0; z-index: 3; border-left: 0; }
@@ -366,6 +366,8 @@ select.slimsel { padding-right: 31px; background-position: right 10px center; ba
 .hour.now span { padding: 2px 6px; margin-right: -6px; border-radius: 6px; background: var(--sun); color: var(--ink); font-weight: 640; }
 .cell { display: grid; gap: 3px; align-content: start; min-height: 54px; padding: 3px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .hcard { display: grid; gap: 5px; padding: 6px 8px 7px; }
+.hcard > .row:first-child { flex-wrap: wrap; gap: 4px 6px; }
+.hcard > .row > b { min-width: max-content; }
 .hcard .thumb { width: 34px; height: 34px; border-radius: 6px; }
 .none { grid-column: 1 / -1; padding: 60px 20px; text-align: center; }
 .agenda { display: grid; gap: 26px; }
@@ -767,11 +769,21 @@ button.hourchip:hover { color: var(--bad); }
   *, *::before, *::after { transition: none !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; }
   .spin { border-right-color: currentColor; opacity: .5; }
 }
+.paper { display: none; }
 @media print {
-  .column, .dock, .demo, .tools, .bar, .toasts, .skip, .add, .pacts, .fresh { display: none !important; }
+  .column, .dock, .demo, .tools, .bar > :not(.range), .toasts, .skip, .add, .dayhead .ibtn, .pacts, .plot figcaption .btn, .fresh { display: none !important; }
+  .bar:not(:has(.range)) { display: none; }
   .app, .app > main:has(> .fill), .body.fill { display: block; height: auto; }
   .head { position: static; }
   .hours, .split, .list { overflow: visible; height: auto; }
-  .panel, .plot, .pcard, .ppost, .rev, .day { break-inside: avoid; }
+  .hgrid { grid-template-columns: 52px repeat(7, minmax(0, 1fr)); min-width: 0; }
+  .panel, .plot, .pcard, .ppost, .rev, .day, tr { break-inside: avoid; }
+  .block > .row, .block > h2 { break-after: avoid; }
+  .paper { display: block; margin: 0 0 14px; color: var(--ink-2); font-size: 14px; }
+  .scroll { overflow: visible; }
+  table { font-size: 12.5px; }
+  th, td { padding-inline: 5px; }
+  .postcell { grid-template-columns: 34px minmax(120px, 1fr); gap: 9px; }
+  .postcell .thumb { width: 34px; height: 34px; }
   * { print-color-adjust: exact; }
 }

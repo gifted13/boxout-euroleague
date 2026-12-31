@@ -126,7 +126,7 @@ test('App Store Connect, with its key file', async () => {
 test('everything is on the connections screen, and can be checked or removed', async () => {
   await page.goto(`${o.origin}/#connect`);
   assert.equal((await o.me.accounts()).length, 10);
-  assert.equal(await page.locator('.conn .acc').count(), 10);
+  await page.locator('.conn .acc').nth(9).waitFor();
   await press('Ενέργειες για petalia.example');
   await press('Έλεγχος σύνδεσης');
   await see('Η σύνδεση δουλεύει.');
@@ -134,7 +134,7 @@ test('everything is on the connections screen, and can be checked or removed', a
   await press('Αποσύνδεση');
   await page.getByRole('dialog').getByRole('button', { name: 'Αποσύνδεση' }).click();
   await see('Αποσυνδέθηκε.');
-  await page.locator('.conn .acc').nth(8).waitFor();
+  await page.locator('.conn .acc').nth(9).waitFor({ state: 'detached' });
   assert.equal(await page.locator('.conn .acc').count(), 9);
 });
 

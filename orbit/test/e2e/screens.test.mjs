@@ -63,7 +63,16 @@ for (const size of Object.keys(SIZES)) {
     const page = await o.open(size, { route: 'calendar' });
     const dialog = page.getByRole('dialog');
     const check = async (what) => { await settle(page); assert.deepEqual((await page.evaluate(faults)).filter((f) => !/main headings/.test(f)), [], what); };
-    for (const mode of ['Μήνας', 'Εβδομάδα', 'Λίστα']) { await page.getByRole('button', { name: mode, exact: true }).click(); await check(mode); }
+    for (const mode of ['Μήνας', 'Εβδομάδα', 'Λίστα']) {
+      await page.getByRole('button', { name: mode, exact: true }).click();
+      await check(mode);
+      if (mode !== 'Εβδομάδα') continue;
+      const today = await page.locator('.dayhead.now').boundingBox();
+      assert.ok(today.x >= 0 && today.x + today.width <= SIZES[size].width + 1, 'the week opens with today in sight');
+      await page.locator('.hours').evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+      const edge = await page.locator('.hours').boundingBox(), hour = await page.locator('.hour').first().boundingBox();
+      assert.ok(Math.abs(hour.x - edge.x) < 2, 'the hours stay beside the last day too');
+    }
     await page.locator('.pcard', { hasText: 'Ήρθαν τα νέα κράνη' }).locator('.pbody').click();
     await dialog.waitFor();
     await check('a post');
